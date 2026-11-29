@@ -563,7 +563,7 @@ namespace NetSparkleUpdater.AppCastGenerator
                         var item = CreateAppCastItemFromFile(fileInfo, productName ?? string.Empty, semVerLikeVersion, usesChangelogs, _opts.ChangeLogFileNamePrefix, _opts.Channel);
                         if (item != null)
                         {
-                            Console.WriteLine("Adding item to app cast with title: {0}, version: {1}, operating system: {1}", item.Title, item.Version, item.OperatingSystem);
+                            Console.WriteLine("Adding item to app cast with title: {0}, version: {1}, operating system: {2}", item.Title, item.Version, item.OperatingSystem);
                             items.Add(item);
                         }
                     }
