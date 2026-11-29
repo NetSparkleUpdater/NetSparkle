@@ -118,7 +118,7 @@ namespace NetSparkleUpdater.Samples.Avalonia
                         if !counter! == 90 (
                             exit /b 1
                         )
-                        tasklist | findstr ""\<{processID}\>"" > nul
+                        tasklist /FI ""PID eq {processID}"" /NH /FO CSV | findstr /L /C:""\""{processID}\"""" > nul
                         if not errorlevel 1 (
                             timeout /t 1 > nul
                             goto :loop
