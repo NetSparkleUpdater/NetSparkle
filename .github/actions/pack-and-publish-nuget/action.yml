@@ -34,12 +34,13 @@ runs:
       run: |
         $projectPath = Join-Path $env:GITHUB_WORKSPACE $env:PROJECT_PATH
         $packageDirectory = Join-Path $env:RUNNER_TEMP $env:OUTPUT_DIRECTORY_NAME
-        $packArguments = @('pack', $projectPath, '--configuration', $env:BUILD_CONFIGURATION, '--output', $packageDirectory)
+        $packArguments = @('pack', $projectPath, '--configuration', $env:BUILD_CONFIGURATION, '--output', $packageDirectory, '--include-symbols', '-p:SymbolPackageFormat=snupkg')
         if ($env:DISABLE_PACKAGE_ON_BUILD -eq 'true') {
           $packArguments += '-p:GeneratePackageOnBuild=false'
         }
         echo "projectpath: $projectPath"
         echo "packagedir: $packageDirectory"
+        & dotnet build $projectPath --configuration $env:BUILD_CONFIGURATION
         & dotnet @packArguments &&
           Add-Content -Path $env:GITHUB_OUTPUT -Value "packageDirectory=$packageDirectory"
 
