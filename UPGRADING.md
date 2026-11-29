@@ -10,6 +10,9 @@
 * Removed the custom `NetSparkleUpdater.Interfaces.ILogger`, `LogWriter`, and `LogWriterOutputMode` APIs. Logging now uses `Microsoft.Extensions.Logging.ILogger`. Rename `SparkleUpdater.LogWriter` and the corresponding logging properties to `Logger`, and pass in an `ILogger` configured by your application. Configure providers in your application as needed; NetSparkle does not configure providers and emits no logs when no logger is supplied.
   * See the [Microsoft logging providers documentation](https://learn.microsoft.com/en-us/dotnet/core/extensions/logging/providers) for built-in and third-party providers.
   * The [`NetSparkle.Samples.NetCore.WPF`](src/NetSparkle.Samples.NetCore.WPF/MainWindow.xaml.cs) and [`NetSparkle.Samples.NetCore.WinForms`](src/NetSparkle.Samples.NetCore.WinForms/Form1.cs) samples configure the console, debug, and EventSource providers through `ILoggerFactory`.
+* The `Process` parameter in `BeforeBeginInstallerProcess` is now nullable (will be called with `null` on macOS/Linux)
+* Files downloaded with an invalid signature are now deleted off of disk.
+* The batch file that starts the installer is now auto-deleted.
 
 ### Changes/Fixes from 3.x
 
@@ -23,6 +26,7 @@
 * Return non-zero exit codes on errors in netsparkle-generate-appcast (#743)
 * Add custom HTTP headers support to appcast downloads (#744)
 * Added the very long-named `SecurityMode.OnlyVerifySoftwareDownloadsAndRequireIfPublicKeyAvailable` to add an alternative to `SecurityMode.UseIfPossible` where a public key makes a signature required (but only for software downloads). `SecurityMode.OnlyVerifySoftwareDownloads` does not require a signature when there is a public key available and only verifies if there is both a public key and a signature.
+* Fixed `InstallerProcessAboutToStart` not being called on macOS/Linux
 * Clarified some documentation
 
 ## NetSparkle 3.x

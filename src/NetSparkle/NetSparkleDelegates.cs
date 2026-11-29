@@ -126,14 +126,15 @@ namespace NetSparkleUpdater
     public delegate bool RedirectHandler(string fromURL, string toURL, HttpResponseMessage responseMessage);
 
     /// <summary>
-    /// A delegate to allow users to modify/see the installer process before it actually begins.
+    /// A delegate to allow users to modify/see the installer process before it actually begins and/or to see
+    /// that the installer is about to begin. Note that the process is null on macOS/Windows.
     /// Return true to keep the installer process going, return false to have SparkleUpdater not run the installer
     /// (you can choose not to run it at all or run it yourself after that).
     /// </summary>
-    /// <param name="process">The installer process about to be started</param>
+    /// <param name="process">The installer process about to be started; only valid on Windows null on macOS/Linux</param>
     /// <param name="downloadFilePath">The path to the downloaded installer that will be started by the new process</param>
     /// <returns>true if the installer should continue, false to not start the installer automatically</returns>
-    public delegate bool BeforeBeginInstallerProcess(Process process, string downloadFilePath);
+    public delegate bool BeforeBeginInstallerProcess(Process? process, string downloadFilePath);
 
     /// <summary>
     /// Delegate that tells a user why the update installation failed

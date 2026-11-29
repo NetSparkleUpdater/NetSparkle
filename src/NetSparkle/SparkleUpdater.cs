@@ -1160,6 +1160,31 @@ namespace NetSparkleUpdater
             }
         }
 
+        private void AttemptFileCleanup(string fileName, bool shouldShowUIOnFailure)
+        {
+            Logger?.LogDebug("Attempting cleanup of file {FilePath}", fileName);
+            if (File.Exists(fileName))
+            {
+                try
+                {
+                    File.Delete(fileName);
+                    Logger?.LogDebug("File at deleted at path {FilePath}", fileName);
+                }
+                catch (Exception deleteEx)
+                {
+                    string cleanUpErrorMessage = "Error while deleting file (Cleanup error): " + deleteEx.Message;
+                    if (shouldShowUIOnFailure && ProgressWindow != null && !ProgressWindow.DisplayErrorMessage(cleanUpErrorMessage))
+                    {
+                        UIFactory?.ShowDownloadErrorMessage(cleanUpErrorMessage, AppCastUrl);
+                    }
+                }
+            }
+            else
+            {
+                Logger?.LogError("Could not clean up file at path {FilePath} as file did not exist", fileName);
+            }
+        }
+
         /// <summary>
         /// Called when the installer is downloaded
         /// </summary>
@@ -1178,21 +1203,7 @@ namespace NetSparkleUpdater
             if (e.Cancelled)
             {
                 _hasAttemptedFileRedownload = false;
-                if (File.Exists(_downloadTempFileName))
-                {
-                    try
-                    {
-                        File.Delete(_downloadTempFileName);
-                    }
-                    catch (Exception deleteEx)
-                    {
-                        string cleanUpErrorMessage = "Download canceled (Cleanup error): " + deleteEx.Message;
-                        if (shouldShowUIItems && ProgressWindow != null && !ProgressWindow.DisplayErrorMessage(cleanUpErrorMessage))
-                        {
-                            UIFactory?.ShowDownloadErrorMessage(cleanUpErrorMessage, AppCastUrl);
-                        }
-                    }
-                }
+                AttemptFileCleanup(_downloadTempFileName, shouldShowUIItems);
                 Logger?.LogInformation("Download was canceled");
                 string errorMessage = "Download canceled";
                 if (shouldShowUIItems && ProgressWindow != null && !ProgressWindow.DisplayErrorMessage(errorMessage))
@@ -1205,21 +1216,7 @@ namespace NetSparkleUpdater
             if (e.Error != null)
             {
                 // Clean temp files on error too
-                if (File.Exists(_downloadTempFileName))
-                {
-                    try
-                    {
-                        File.Delete(_downloadTempFileName);
-                    }
-                    catch (Exception deleteEx)
-                    {
-                        string cleanUpErrorMessage = "Error while downloading (Cleanup error): " + deleteEx.Message;
-                        if (shouldShowUIItems && ProgressWindow != null && !ProgressWindow.DisplayErrorMessage(cleanUpErrorMessage))
-                        {
-                            UIFactory?.ShowDownloadErrorMessage(cleanUpErrorMessage, AppCastUrl);
-                        }
-                    }
-                }
+                AttemptFileCleanup(_downloadTempFileName, shouldShowUIItems);
                 Logger?.LogError(e.Error, "Error on download finished.");
                 if (shouldShowUIItems && ProgressWindow != null && !ProgressWindow.DisplayErrorMessage(e.Error.Message))
                 {
@@ -1256,6 +1253,7 @@ namespace NetSparkleUpdater
                     catch (Exception exc)
                     {
                         Logger?.LogError(exc, "Error validating the signature of the downloaded file.");
+                        AttemptFileCleanup(_downloadTempFileName, shouldShowUIItems); // cleanup if signature invalid
                         validationRes = ValidationResult.Invalid;
                         DownloadedFileThrewWhileCheckingSignature?.Invoke(_itemBeingDownloaded, _downloadTempFileName);
                     }
@@ -1273,6 +1271,7 @@ namespace NetSparkleUpdater
                 Logger?.LogError("Invalid signature for downloaded file at {DownloadFilePath}.", _downloadTempFileName);
                 string errorMessage = "Downloaded file has invalid signature!";
                 // Default to showing errors in the progress window. Only go to the UIFactory to show errors if necessary.
+                AttemptFileCleanup(_downloadTempFileName, false); // an error will be shown below so don't show another error
                 DownloadedFileIsCorrupt?.Invoke(_itemBeingDownloaded, _downloadTempFileName);
                 if (shouldShowUIItems && ProgressWindow != null && !ProgressWindow.DisplayErrorMessage(errorMessage))
                 {
@@ -1336,6 +1335,7 @@ namespace NetSparkleUpdater
                     else
                     {
                         Logger?.LogError("InstallUpdate was called, but the file validation result was {ValidationResult}, so we could not install the file.", result);
+                        AttemptFileCleanup(path, false);
                         InstallUpdateFailed?.Invoke(InstallUpdateFailureReason.InvalidSignature, path);
                     }
                 }
@@ -1569,7 +1569,9 @@ namespace NetSparkleUpdater
                         {installerCmd}
                         :afterinstall
                         {relaunchAfterUpdate.Trim()}
-                        endlocal";
+                        endlocal
+                        (goto) 2>nul & del ""%~f0""";
+                    // delete script after it runs: https://stackoverflow.com/a/20333152/3938401
                     await write.WriteAsync(output);
                     write.Close();
                 }
@@ -1597,7 +1599,8 @@ namespace NetSparkleUpdater
                         var output = $@"
                             {killProcessScript}
                             {tarCommand}
-                            {relaunchAfterUpdate}";
+                            {relaunchAfterUpdate}
+                            rm -- ""$0""";
                         await write.WriteAsync(output.Replace("\r\n", "\n"));
                     }
                     else
@@ -1625,42 +1628,63 @@ namespace NetSparkleUpdater
 
             // init the installer helper
             var didStartInstaller = true;
-            if (isWindows)
+            try
             {
-                _installerProcess = new Process
+                if (isWindows)
                 {
-                    StartInfo =
+                    _installerProcess = new Process
                     {
-                        FileName = batchFilePath,
-                        WindowStyle = ProcessWindowStyle.Hidden,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
+                        StartInfo =
+                        {
+                            FileName = batchFilePath,
+                            WindowStyle = ProcessWindowStyle.Hidden,
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        }
+                    };
+                    // start the installer process. the batch file will wait for the host app to close before starting.
+                    var shouldContinue = InstallerProcessAboutToStart?.Invoke(_installerProcess, downloadFilePath) ?? true;
+                    if (shouldContinue)
+                    {
+                        Logger?.LogInformation("Starting the installer process at {BatchFilePath}.", batchFilePath);
+                        _installerProcess.Start();
                     }
-                };
-                // start the installer process. the batch file will wait for the host app to close before starting.
-                var shouldContinue = InstallerProcessAboutToStart?.Invoke(_installerProcess, downloadFilePath) ?? true;
-                if (shouldContinue)
-                {
-                    Logger?.LogInformation("Starting the installer process at {BatchFilePath}.", batchFilePath);
-                    _installerProcess.Start();
+                    else
+                    {
+                        Logger?.LogInformation("Starting installer was canceled by user via InstallerProcessAboutToStart");
+                        didStartInstaller = false;
+                        InstallUpdateFailed?.Invoke(InstallUpdateFailureReason.CanceledByUserViaEvent, downloadFilePath);
+                        AttemptFileCleanup(batchFilePath, false);
+                    }
                 }
                 else
                 {
-                    Logger?.LogInformation("Starting installer was canceled by user via InstallerProcessAboutToStart");
-                    didStartInstaller = false;
-                    InstallUpdateFailed?.Invoke(InstallUpdateFailureReason.CanceledByUserViaEvent, downloadFilePath);
+                    // on macOS need to use bash to execute the shell script
+                    var shouldContinue = InstallerProcessAboutToStart?.Invoke(_installerProcess, downloadFilePath) ?? true;
+                    if (shouldContinue)
+                    {
+                        Logger?.LogInformation("Starting the installer script process at {BatchFilePath} via shell exec.", batchFilePath);
+                        didStartInstaller = Exec(batchFilePath, false); // _installerProcess will be set up in `Exec`
+                        if (!didStartInstaller)
+                        {
+                            Logger?.LogInformation("Starting installer was canceled by user via InstallerProcessAboutToStart while in Exec()");
+                            InstallUpdateFailed?.Invoke(InstallUpdateFailureReason.CanceledByUserViaEvent, downloadFilePath);
+                            AttemptFileCleanup(batchFilePath, false);
+                        }
+                    }
+                    else
+                    {
+                        Logger?.LogInformation("Starting installer was canceled by user via InstallerProcessAboutToStart");
+                        didStartInstaller = false;
+                        InstallUpdateFailed?.Invoke(InstallUpdateFailureReason.CanceledByUserViaEvent, downloadFilePath);
+                        AttemptFileCleanup(batchFilePath, false);
+                    }
                 }
             }
-            else
+            catch (Exception e)
             {
-                // on macOS need to use bash to execute the shell script
-                Logger?.LogInformation("Starting the installer script process at {BatchFilePath} via shell exec.", batchFilePath);
-                didStartInstaller = Exec(batchFilePath, false); // _installerProcess will be set up in `Exec`
-                if (!didStartInstaller)
-                {
-                    Logger?.LogInformation("Starting installer was canceled by user via InstallerProcessAboutToStart while in Exec()");
-                    InstallUpdateFailed?.Invoke(InstallUpdateFailureReason.CanceledByUserViaEvent, downloadFilePath);
-                }
+                Logger?.LogError(e, "Error starting installer process", batchFilePath);
+                AttemptFileCleanup(batchFilePath, false);
             }
             if (didStartInstaller && ShouldKillParentProcessWhenStartingInstaller)
             {
