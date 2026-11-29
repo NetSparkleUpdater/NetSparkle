@@ -701,7 +701,7 @@ namespace NetSparkleUpdater
                     _cancelTokenSource?.Dispose();
                     _exitHandle?.Dispose();
                     _loopingHandle?.Dispose();
-                    UpdateDownloader?.Dispose();
+                    _updateDownloader?.Dispose();
                     _installerProcess?.Dispose();
                 }
                 // There are no unmanaged resources to release, but
