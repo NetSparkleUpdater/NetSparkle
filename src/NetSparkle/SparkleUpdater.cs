@@ -964,6 +964,9 @@ namespace NetSparkleUpdater
         {
             if (UpdateDownloader?.IsDownloading ?? false)
             {
+                Logger?.LogError("File is already downloading when InitAndBeginDownload was called");
+                DownloadHadError?.Invoke(item, _downloadTempFileName,
+                    new NetSparkleException(string.Format("File was already downloading to {0}", _downloadTempFileName)));
                 return; // file is already downloading, don't do anything!
             }
             Logger?.LogInformation("Preparing to download {DownloadLinkNoDownloadLinkAvailable}", item.DownloadLink ?? "[No download link available]");
@@ -972,6 +975,8 @@ namespace NetSparkleUpdater
             if (_downloadTempFileName == null || string.IsNullOrWhiteSpace(_downloadTempFileName))
             {
                 Logger?.LogError("Unable to generate download temp file name; was the app cast set up properly with a download link?");
+                DownloadHadError?.Invoke(item, _downloadTempFileName,
+                    new NetSparkleException(string.Format("Unable to generate download temp file name")));
                 return;
             }
             // Make sure the file doesn't already exist on disk. If it's already downloaded and the
@@ -1024,7 +1029,7 @@ namespace NetSparkleUpdater
                         // update loop goes around.
                         needsToDownload = false;
                         DownloadHadError?.Invoke(item, _downloadTempFileName,
-                            new Exception(string.Format("Unable to delete old download at {0}", _downloadTempFileName)));
+                            new NetSparkleException(string.Format("Unable to delete old download at {0}", _downloadTempFileName)));
                     }
                 }
                 else
@@ -1035,6 +1040,8 @@ namespace NetSparkleUpdater
             if (item.DownloadLink == null || string.IsNullOrWhiteSpace(item.DownloadLink))
             {
                 Logger?.LogInformation("No download link available for item; was your appcast set up properly?");
+                DownloadHadError?.Invoke(item, _downloadTempFileName,
+                    new NetSparkleException(string.Format("No download link available for item")));
             }
             else
             {
