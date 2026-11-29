@@ -38,8 +38,6 @@ runs:
         if ($env:DISABLE_PACKAGE_ON_BUILD -eq 'true') {
           $packArguments += '-p:GeneratePackageOnBuild=false'
         }
-        echo "projectpath: $projectPath"
-        echo "packagedir: $packageDirectory"
         & dotnet build $projectPath --configuration $env:BUILD_CONFIGURATION
         & dotnet @packArguments &&
           Add-Content -Path $env:GITHUB_OUTPUT -Value "packageDirectory=$packageDirectory"
