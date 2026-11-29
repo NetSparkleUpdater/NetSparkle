@@ -1690,7 +1690,7 @@ namespace NetSparkleUpdater
             }
             catch (Exception e)
             {
-                Logger?.LogError(e, "Error starting installer process", batchFilePath);
+                Logger?.LogError(e, "Error starting installer process {BatchFilePath}", batchFilePath);
                 AttemptFileCleanup(batchFilePath, false);
             }
             if (didStartInstaller && ShouldKillParentProcessWhenStartingInstaller)
