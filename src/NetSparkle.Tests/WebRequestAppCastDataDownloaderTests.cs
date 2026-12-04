@@ -53,7 +53,9 @@ namespace NetSparkleUnitTests
             downloader.Headers["User-Agent"] = "MyApp/1.2.3";
             downloader.Headers["X-Custom"] = "custom-value";
 
-            var result = await downloader.DownloadAndGetAppCastDataAsync("https://example.com/appcast.xml");
+            var result = await downloader.DownloadAndGetAppCastDataAsync(
+                "https://example.com/appcast.xml",
+                TestContext.Current.CancellationToken);
 
             Assert.NotEmpty(result);
             var request = Assert.Single(downloader.Recorder.Requests);
@@ -68,7 +70,9 @@ namespace NetSparkleUnitTests
         {
             var downloader = new TestableDownloader();
 
-            await downloader.DownloadAndGetAppCastDataAsync("https://example.com/appcast.xml");
+            await downloader.DownloadAndGetAppCastDataAsync(
+                "https://example.com/appcast.xml",
+                TestContext.Current.CancellationToken);
 
             var request = Assert.Single(downloader.Recorder.Requests);
             Assert.False(request.Headers.TryGetValues("User-Agent", out _));
@@ -83,7 +87,9 @@ namespace NetSparkleUnitTests
             downloader.Headers["   "] = "ignored";
             downloader.Headers["X-Valid"] = "kept";
 
-            var result = await downloader.DownloadAndGetAppCastDataAsync("https://example.com/appcast.xml");
+            var result = await downloader.DownloadAndGetAppCastDataAsync(
+                "https://example.com/appcast.xml",
+                TestContext.Current.CancellationToken);
 
             Assert.NotEmpty(result);
             var request = Assert.Single(downloader.Recorder.Requests);

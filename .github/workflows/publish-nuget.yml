@@ -45,8 +45,8 @@ jobs:
             10.0.x
             11.0.x
 
-      - name: Run NetSparkle.Tests in .NET 4.7
-        run: dotnet test -f net47 ${{ github.workspace }}/src/NetSparkle.Tests/NetSparkle.Tests.csproj
+      - name: Run NetSparkle.Tests in .NET Framework 4.7.2
+        run: dotnet test -f net472 ${{ github.workspace }}/src/NetSparkle.Tests/NetSparkle.Tests.csproj
         if: matrix.os == 'windows-latest'
 
       - name: Run NetSparkle.Tests in .NET 10
