@@ -66,6 +66,7 @@
   <ItemGroup>
     <PackageReference Include="CommandLineParser" />
     <PackageReference Include="Colorful.Console" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" />
     <PackageReference Include="MimeTypes">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
@@ -75,8 +76,8 @@
     <ProjectReference Include="..\NetSparkle\NetSparkle.csproj" />
   </ItemGroup>
   <ItemGroup>
-  <None Include="..\..\README.md" Pack="true" PackagePath="\" />
-  <None Include="..\..\UPGRADING.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\UPGRADING.md" Pack="true" PackagePath="\" />
     <None Include="..\NetSparkle\ArtWork\software-update-available.png">
       <Pack>True</Pack>
       <PackagePath></PackagePath>

@@ -1,17 +1,18 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using NetSparkleUpdater.AppCastGenerator;
+using NetSparkleUpdater.AppCastHandlers;
+using NetSparkle.Tests.Common;
 using NetSparkleUpdater.Enums;
+using NetSparkleUpdater.Interfaces;
 using Org.BouncyCastle.Security;
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using Xunit;
 using System.Runtime.InteropServices;
-using System.Diagnostics;
-using NetSparkleUpdater.Interfaces;
-using NetSparkleUpdater.AppCastHandlers;
 using System.Threading.Tasks;
-using System.IO.Enumeration;
-using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
 
 namespace NetSparkle.Tests.AppCastGenerator
 {
@@ -24,14 +25,14 @@ namespace NetSparkle.Tests.AppCastGenerator
             Json = 1
         }
 
-        SignatureManagerFixture _fixture;
+        private readonly SignatureManagerFixture _fixture;
 
         public AppCastMakerTests(SignatureManagerFixture fixture)
         {
             _fixture = fixture;
         }
 
-        private string GetOperatingSystemForAppCastString()
+        private static string GetOperatingSystemForAppCastString()
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
@@ -45,28 +46,7 @@ namespace NetSparkle.Tests.AppCastGenerator
             {
                 return "linux";
             }
-            return "";
-        }
-
-        private string GetCleanTempDir()
-        {
-            var tempPath = Path.GetTempPath();
-            var tempDir = Path.Combine(tempPath, "netsparkle-unit-tests-13927");
-            // remove any files set up in previous tests
-            if (Directory.Exists(tempDir))
-            {
-                Directory.Delete(tempDir, true);
-            }
-            Directory.CreateDirectory(tempDir);
-            return tempDir;
-        }
-
-        private void CleanUpDir(string dirPath)
-        {
-            if (Directory.Exists(dirPath))
-            {
-                Directory.Delete(dirPath, true);
-            }
+            return string.Empty;
         }
 
         [Fact]
@@ -228,7 +208,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         public void CanGetVersionFromFullPathOnDisk(AppCastMakerType appCastMakerType)
         {
             // test a full file path by using the tmp dir
-            var tempDir = GetCleanTempDir();
+            var tempDir = TemporaryDirectory.Create();
             var subFolder = "foo 100.0.302";
             var subFolderPath = Path.Combine(tempDir, subFolder);
             Directory.CreateDirectory(subFolderPath);
@@ -256,39 +236,37 @@ namespace NetSparkle.Tests.AppCastGenerator
                 Assert.True(signatureManager.KeysProvider.KeysExist());
 
                 AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                    ? new XMLAppCastMaker(signatureManager, opts)
-                    : new JsonAppCastMaker(signatureManager, opts);
+                    ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), signatureManager, opts)
+                    : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), signatureManager, opts);
                 var appCastFileName = maker.GetPathToAppCastOutput(opts.OutputDirectory, opts.SourceBinaryDirectory);
                 File.WriteAllText(appCastFileName, string.Empty);
-                using var appCastFileStream = File.OpenRead(appCastFileName);
-                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, appCastFileStream);
+                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, () => File.OpenRead(appCastFileName));
                 Assert.Equal("100.0.302", items[0].Version);
             }
             finally
             {
                 // make sure tempDir is always cleaned up
-                CleanUpDir(tempDir);
+                TemporaryDirectory.Delete(tempDir);
             }
         }
 
         [Fact]
         public void CanGetSearchExtensions()
         {
-            var maker = new XMLAppCastMaker(_fixture.GetSignatureManager(), new Options());
-            var extensions = maker.GetSearchExtensionsFromString("");
+            var extensions = AppCastMaker.GetSearchExtensionsFromString("");
             Assert.Empty(extensions);
-            extensions = maker.GetSearchExtensionsFromString("exe");
+            extensions = AppCastMaker.GetSearchExtensionsFromString("exe");
             Assert.Contains("*.exe", extensions);
-            extensions = maker.GetSearchExtensionsFromString("exe,msi");
+            extensions = AppCastMaker.GetSearchExtensionsFromString("exe,msi");
             Assert.Contains("*.exe", extensions);
             Assert.Contains("*.msi", extensions);
             // duplicate extensions should be ignored
-            extensions = maker.GetSearchExtensionsFromString("exe,msi,msi,exe");
+            extensions = AppCastMaker.GetSearchExtensionsFromString("exe,msi,msi,exe");
             Assert.Contains("*.exe", extensions);
             Assert.Contains("*.msi", extensions);
             Assert.Equal(2, extensions.Count());
             // make sure .tar.gz works
-            extensions = maker.GetSearchExtensionsFromString("tar.gz, tar, gz");
+            extensions = AppCastMaker.GetSearchExtensionsFromString("tar.gz, tar, gz");
             Assert.Contains("*.tar.gz", extensions);
             Assert.Contains("*.tar", extensions);
             Assert.Contains("*.gz", extensions);
@@ -299,7 +277,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         public void CanFindBinaries()
         {
             // setup test dir
-            var tempDir = GetCleanTempDir();
+            var tempDir = TemporaryDirectory.Create();
             // create dummy files
             File.WriteAllText(Path.Combine(tempDir, "hello.txt"), string.Empty);
             File.WriteAllText(Path.Combine(tempDir, "goodbye.txt"), string.Empty);
@@ -309,25 +287,24 @@ namespace NetSparkle.Tests.AppCastGenerator
             File.WriteAllText(Path.Combine(tempSubDir, "good-day-sir.txt"), string.Empty);
             File.WriteAllText(Path.Combine(tempSubDir, "there-are-four-lights.txt"), string.Empty);
             File.WriteAllText(Path.Combine(tempSubDir, "please-understand.bat"), string.Empty);
-            var maker = new XMLAppCastMaker(_fixture.GetSignatureManager(), new Options());
-            var binaryPaths = maker.FindBinaries(tempDir, maker.GetSearchExtensionsFromString("exe"), searchSubdirectories: false);
+            var binaryPaths = AppCastMaker.FindBinaries(tempDir, AppCastMaker.GetSearchExtensionsFromString("exe"), searchSubdirectories: false);
 
             try
             {
                 Assert.Empty(binaryPaths);
 
-                binaryPaths = maker.FindBinaries(tempDir, maker.GetSearchExtensionsFromString("txt"), searchSubdirectories: false);
+                binaryPaths = AppCastMaker.FindBinaries(tempDir, AppCastMaker.GetSearchExtensionsFromString("txt"), searchSubdirectories: false);
                 Assert.Equal(2, binaryPaths.Count());
                 Assert.Contains(Path.Combine(tempDir, "hello.txt"), binaryPaths);
                 Assert.Contains(Path.Combine(tempDir, "goodbye.txt"), binaryPaths);
 
-                binaryPaths = maker.FindBinaries(tempDir, maker.GetSearchExtensionsFromString("txt,bat"), searchSubdirectories: false);
+                binaryPaths = AppCastMaker.FindBinaries(tempDir, AppCastMaker.GetSearchExtensionsFromString("txt,bat"), searchSubdirectories: false);
                 Assert.Equal(3, binaryPaths.Count());
                 Assert.Contains(Path.Combine(tempDir, "hello.txt"), binaryPaths);
                 Assert.Contains(Path.Combine(tempDir, "goodbye.txt"), binaryPaths);
                 Assert.Contains(Path.Combine(tempDir, "batch.bat"), binaryPaths);
 
-                binaryPaths = maker.FindBinaries(tempDir, maker.GetSearchExtensionsFromString("txt,bat"), searchSubdirectories: true);
+                binaryPaths = AppCastMaker.FindBinaries(tempDir, AppCastMaker.GetSearchExtensionsFromString("txt,bat"), searchSubdirectories: true);
                 Assert.Equal(6, binaryPaths.Count());
                 Assert.Contains(Path.Combine(tempDir, "hello.txt"), binaryPaths);
                 Assert.Contains(Path.Combine(tempDir, "goodbye.txt"), binaryPaths);
@@ -339,21 +316,21 @@ namespace NetSparkle.Tests.AppCastGenerator
             finally
             {
                 // make sure tempDir is always cleaned up
-                CleanUpDir(tempDir);
+                TemporaryDirectory.Delete(tempDir);
             }
         }
 
         [Fact]
         public void XMLAppCastHasProperExtension()
         {
-            var maker = new XMLAppCastMaker(_fixture.GetSignatureManager(), new Options());
+            var maker = new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), _fixture.GetSignatureManager(), new Options());
             Assert.Equal("xml", maker.GetAppCastExtension());
         }
 
         [Fact]
         public void JsonAppCastHasProperExtension()
         {
-            var maker = new JsonAppCastMaker(_fixture.GetSignatureManager(), new Options());
+            var maker = new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), _fixture.GetSignatureManager(), new Options());
             Assert.Equal("json", maker.GetAppCastExtension());
         }
 
@@ -363,8 +340,8 @@ namespace NetSparkle.Tests.AppCastGenerator
         public void CanGetItemsAndProductNameFromExistingAppCast(AppCastMakerType appCastMakerType)
         {
             AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                ? new XMLAppCastMaker(_fixture.GetSignatureManager(), new Options())
-                : new JsonAppCastMaker(_fixture.GetSignatureManager(), new Options());
+                ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), _fixture.GetSignatureManager(), new Options())
+                : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), _fixture.GetSignatureManager(), new Options());
             // create fake app cast file
             var appCastData = @"";
             var fakeAppCastFilePath = Path.GetTempFileName();
@@ -617,10 +594,9 @@ namespace NetSparkle.Tests.AppCastGenerator
         // https://stackoverflow.com/a/1344242/3938401
         private static string RandomString(int length)
         {
-            Random random = new SecureRandom();
+            SecureRandom random = new();
             const string chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-            return new string(Enumerable.Repeat(chars, length)
-              .Select(s => s[random.Next(s.Length)]).ToArray());
+            return new string([.. Enumerable.Repeat(chars, length).Select(s => s[random.Next(s.Length)])]);
         }
 
         [Theory]
@@ -629,7 +605,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         public void CanCreateSimpleAppCast(AppCastMakerType appCastMakerType)
         {
             // setup test dir
-            var tempDir = GetCleanTempDir();
+            var tempDir = TemporaryDirectory.Create();
             // create dummy files
             var dummyFilePath = Path.Combine(tempDir, "hello 1.0.txt");
             const int fileSizeBytes = 57;
@@ -654,13 +630,11 @@ namespace NetSparkle.Tests.AppCastGenerator
                 Assert.True(signatureManager.KeysProvider.KeysExist());
 
                 AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                    ? new XMLAppCastMaker(signatureManager, opts)
-                    : new JsonAppCastMaker(signatureManager, opts);
+                    ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), signatureManager, opts)
+                    : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), signatureManager, opts);
                 var appCastFileName = maker.GetPathToAppCastOutput(opts.OutputDirectory, opts.SourceBinaryDirectory);
                 File.WriteAllText(appCastFileName, string.Empty);
-                var appCastFileStream = File.OpenRead(appCastFileName);
-                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, appCastFileStream);
-                appCastFileStream.Dispose();
+                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, () => File.OpenRead(appCastFileName));
                 if (items != null)
                 {
                     using var appCastFileWriteStream = File.OpenWrite(appCastFileName);
@@ -689,7 +663,7 @@ namespace NetSparkle.Tests.AppCastGenerator
                 Assert.Equal(items[0].DownloadSignature, sigFromFile);
                 Assert.True(signatureManager.VerifySignature(dummyFileStream, items[0].DownloadSignature));
 
-                appCastFileStream = File.OpenRead(appCastFileName);
+                var appCastFileStream = File.OpenRead(appCastFileName);
 
                 Assert.True(signatureManager.VerifySignature(
                     appCastFileStream,
@@ -715,7 +689,7 @@ namespace NetSparkle.Tests.AppCastGenerator
             finally
             {
                 // make sure tempDir always cleaned up
-                CleanUpDir(tempDir);
+                TemporaryDirectory.Delete(tempDir);
             }
         }
 
@@ -725,7 +699,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         public void SingleMajorMinorDigitVersionDoesNotFail(AppCastMakerType appCastMakerType)
         {
             // setup test dir
-            var tempDir = GetCleanTempDir();
+            var tempDir = TemporaryDirectory.Create();
             // create dummy files
             var dummyFilePath = Path.Combine(tempDir, "hello 1.0.txt");
             const int fileSizeBytes = 57;
@@ -750,13 +724,11 @@ namespace NetSparkle.Tests.AppCastGenerator
                 Assert.True(signatureManager.KeysProvider.KeysExist());
 
                 AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                    ? new XMLAppCastMaker(signatureManager, opts)
-                    : new JsonAppCastMaker(signatureManager, opts);
+                    ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), signatureManager, opts)
+                    : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), signatureManager, opts);
                 var appCastFileName = maker.GetPathToAppCastOutput(opts.OutputDirectory, opts.SourceBinaryDirectory);
                 File.WriteAllText(appCastFileName, string.Empty);
-                var appCastFileStream = File.OpenRead(appCastFileName);
-                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, appCastFileStream);
-                appCastFileStream.Dispose();
+                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, () => File.OpenRead(appCastFileName));
                 if (items != null)
                 {
                     using var appCastFileWriteStream = File.OpenWrite(appCastFileName);
@@ -774,7 +746,7 @@ namespace NetSparkle.Tests.AppCastGenerator
             finally
             {
                 // make sure tempDir always cleaned up
-                CleanUpDir(tempDir);
+                TemporaryDirectory.Delete(tempDir);
             }
         }
 
@@ -784,7 +756,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         public void NoVersionCausesEmptyAppCast(AppCastMakerType appCastMakerType)
         {
             // setup test dir
-            var tempDir = GetCleanTempDir();
+            var tempDir = TemporaryDirectory.Create();
             // create dummy files
             var dummyFilePath = Path.Combine(tempDir, "hello.txt");
             const int fileSizeBytes = 57;
@@ -809,19 +781,18 @@ namespace NetSparkle.Tests.AppCastGenerator
                 Assert.True(signatureManager.KeysProvider.KeysExist());
 
                 AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                    ? new XMLAppCastMaker(signatureManager, opts)
-                    : new JsonAppCastMaker(signatureManager, opts);
+                    ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), signatureManager, opts)
+                    : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), signatureManager, opts);
                 var appCastFileName = maker.GetPathToAppCastOutput(opts.OutputDirectory, opts.SourceBinaryDirectory);
                 File.WriteAllText(appCastFileName, string.Empty);
-                using var appCastFileStream = File.OpenRead(appCastFileName);
-                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, appCastFileStream);
+                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, () => File.OpenRead(appCastFileName));
                 // shouldn't have any items
                 Assert.Empty(items);
             }
             finally
             {
                 // make sure tempDir always cleaned up
-                CleanUpDir(tempDir);
+                TemporaryDirectory.Delete(tempDir);
             }
         }
 
@@ -834,7 +805,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         public void CheckReleaseNotesLink(AppCastMakerType appCastMakerType)
         {
             // setup test dir
-            var tempDir = GetCleanTempDir();
+            var tempDir = TemporaryDirectory.Create();
             var innerAppcastOutputPath = Path.Combine(tempDir, "www");
             var innerBuildPath = Path.Combine(tempDir, "www/builds");
             var innerChangelogPath = Path.Combine(tempDir, "www/changelogs");
@@ -871,13 +842,11 @@ namespace NetSparkle.Tests.AppCastGenerator
                 Assert.True(signatureManager.KeysProvider.KeysExist());
 
                 AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                    ? new XMLAppCastMaker(signatureManager, opts)
-                    : new JsonAppCastMaker(signatureManager, opts);
+                    ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), signatureManager, opts)
+                    : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), signatureManager, opts);
                 var appCastFileName = maker.GetPathToAppCastOutput(opts.OutputDirectory, opts.SourceBinaryDirectory);
                 File.WriteAllText(appCastFileName, string.Empty);
-                var appCastFileStream = File.OpenRead(appCastFileName);
-                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, appCastFileStream);
-                appCastFileStream.Dispose();
+                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, () => File.OpenRead(appCastFileName));
                 // shouldn't have any items
                 if (items != null)
                 {
@@ -896,7 +865,7 @@ namespace NetSparkle.Tests.AppCastGenerator
             finally
             {
                 // make sure tempDir always cleaned up
-                CleanUpDir(tempDir);
+                TemporaryDirectory.Delete(tempDir);
             }
         }
 
@@ -905,7 +874,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         [InlineData(AppCastMakerType.Json)]
         public async Task NetSparkleCanParseHumanReadableAppCast(AppCastMakerType appCastMakerType)
         {
-            var tempDir = GetCleanTempDir();
+            var tempDir = TemporaryDirectory.Create();
             // create dummy file
             var dummyFilePath = Path.Combine(tempDir, "hello 2.0.exe");
             const int fileSizeBytes = 57;
@@ -931,13 +900,11 @@ namespace NetSparkle.Tests.AppCastGenerator
                 var signatureManager = _fixture.GetSignatureManager();
                 Assert.True(signatureManager.KeysProvider.KeysExist());
                 AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                    ? new XMLAppCastMaker(signatureManager, opts)
-                    : new JsonAppCastMaker(signatureManager, opts);
+                    ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), signatureManager, opts)
+                    : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), signatureManager, opts);
                 var appCastFileName = maker.GetPathToAppCastOutput(opts.OutputDirectory, opts.SourceBinaryDirectory);
                 File.WriteAllText(appCastFileName, string.Empty);
-                var appCastFileStream = File.OpenRead(appCastFileName);
-                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, appCastFileStream);
-                appCastFileStream.Dispose();
+                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, () => File.OpenRead(appCastFileName));
                 // should have one item
                 Assert.Single(items);
                 Assert.Equal("2.0", items[0].Version);
@@ -980,7 +947,7 @@ namespace NetSparkle.Tests.AppCastGenerator
             finally
             {
                 // make sure tempDir always cleaned up
-                CleanUpDir(tempDir);
+                TemporaryDirectory.Delete(tempDir);
             }
         }
 
@@ -988,7 +955,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         public void CanSetVersionViaCLI()
         {
             // setup test dir
-            var tempDir = GetCleanTempDir();
+            var tempDir = TemporaryDirectory.Create();
             // create dummy files
             var dummyFilePath = Path.Combine(tempDir, "hello.txt");
             const int fileSizeBytes = 57;
@@ -1013,11 +980,10 @@ namespace NetSparkle.Tests.AppCastGenerator
                 var signatureManager = _fixture.GetSignatureManager();
                 Assert.True(signatureManager.KeysProvider.KeysExist());
 
-                var maker = new XMLAppCastMaker(signatureManager, opts);
+                var maker = new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), signatureManager, opts);
                 var appCastFileName = maker.GetPathToAppCastOutput(opts.OutputDirectory, opts.SourceBinaryDirectory);
                 File.WriteAllText(appCastFileName, string.Empty);
-                using var appCastFileStream = File.OpenRead(appCastFileName);
-                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, appCastFileStream);
+                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, () => File.OpenRead(appCastFileName));
                 // should have 1 item since we set the version via CLI
                 Assert.Single(items);
                 Assert.Equal("1.4.1", items[0].Version);
@@ -1026,7 +992,7 @@ namespace NetSparkle.Tests.AppCastGenerator
             finally
             {
                 // make sure tempDir always cleaned up
-                CleanUpDir(tempDir);
+                TemporaryDirectory.Delete(tempDir);
             }
         }
 
@@ -1045,7 +1011,7 @@ namespace NetSparkle.Tests.AppCastGenerator
             var signatureManager = _fixture.GetSignatureManager();
             Assert.True(signatureManager.KeysProvider.KeysExist());
 
-            var maker = new XMLAppCastMaker(signatureManager, opts);
+            var maker = new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), signatureManager, opts);
             // no file name sent should default to "appcast"
             var appCastFileName = maker.GetPathToAppCastOutput(opts.OutputDirectory, opts.SourceBinaryDirectory);
             Assert.Contains("appcast", appCastFileName);
@@ -1060,7 +1026,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         public void CannotSetVersionViaCLIWithTwoItemsHavingNoVersion(AppCastMakerType appCastMakerType)
         {
             // setup test dir
-            var tempDir = GetCleanTempDir();
+            var tempDir = TemporaryDirectory.Create();
             // create dummy files
             var dummyFilePath = Path.Combine(tempDir, "hello.txt");
             var dummyFilePath2 = Path.Combine(tempDir, "goodbye.txt");
@@ -1089,19 +1055,18 @@ namespace NetSparkle.Tests.AppCastGenerator
                 Assert.True(signatureManager.KeysProvider.KeysExist());
 
                 AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                    ? new XMLAppCastMaker(signatureManager, opts)
-                    : new JsonAppCastMaker(signatureManager, opts);
+                    ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), signatureManager, opts)
+                    : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), signatureManager, opts);
                 var appCastFileName = maker.GetPathToAppCastOutput(opts.OutputDirectory, opts.SourceBinaryDirectory);
                 File.WriteAllText(appCastFileName, string.Empty);
-                using var appCastFileStream = File.OpenRead(appCastFileName);
-                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, appCastFileStream);
+                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, () => File.OpenRead(appCastFileName));
                 // items should be null since this is a failure case
                 Assert.Null(items);
             }
             finally
             {
                 // make sure tempDir always cleaned up
-                CleanUpDir(tempDir);
+                TemporaryDirectory.Delete(tempDir);
             }
         }
 
@@ -1111,7 +1076,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         public async Task CanSetCriticalVersion(AppCastMakerType appCastMakerType)
         {
             // setup test dir
-            var tempDir = GetCleanTempDir();
+            var tempDir = TemporaryDirectory.Create();
             // create dummy files
             var dummyFilePath = Path.Combine(tempDir, "hello myapp 1.3.txt");
             var dummyFilePath2 = Path.Combine(tempDir, "hello myapp 1.4.txt");
@@ -1140,14 +1105,12 @@ namespace NetSparkle.Tests.AppCastGenerator
                 Assert.True(signatureManager.KeysProvider.KeysExist());
 
                 AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                    ? new XMLAppCastMaker(signatureManager, opts)
-                    : new JsonAppCastMaker(signatureManager, opts);
+                    ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), signatureManager, opts)
+                    : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), signatureManager, opts);
                 var appCastFileName = maker.GetPathToAppCastOutput(opts.OutputDirectory, opts.SourceBinaryDirectory);
                 File.WriteAllText(appCastFileName, string.Empty);
-                var appCastFileStream = File.OpenRead(appCastFileName);
-                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, appCastFileStream);
-                appCastFileStream.Dispose();
-                Assert.Equal(2, items.Count());
+                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, () => File.OpenRead(appCastFileName));
+                Assert.Equal(2, items.Count);
                 // 1.4 should not be marked critical; 1.3 should be
                 Assert.Equal("1.4", items[0].Version);
                 Assert.False(items[0].IsCriticalUpdate);
@@ -1184,7 +1147,7 @@ namespace NetSparkle.Tests.AppCastGenerator
                 Assert.NotNull(appCastObj);
                 Assert.NotEmpty(appCastObj.Items);
                 var updates = appCastHelper.FilterUpdates(appCastObj.Items);
-                Assert.Equal(2, updates.Count());
+                Assert.Equal(2, updates.Count);
                 // 1.4 should not be marked critical; 1.3 should be
                 Assert.Equal("1.4", updates[0].Version);
                 Assert.False(updates[0].IsCriticalUpdate);
@@ -1194,7 +1157,7 @@ namespace NetSparkle.Tests.AppCastGenerator
             finally
             {
                 // make sure tempDir always cleaned up
-                CleanUpDir(tempDir);
+                TemporaryDirectory.Delete(tempDir);
             }
         }
 
@@ -1205,7 +1168,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         public async Task CanChangeXmlSignatureOutput(AppCastMakerType appCastMakerType, bool useEdSignatureAttr)
         {
             // setup test dir
-            var tempDir = GetCleanTempDir();
+            var tempDir = TemporaryDirectory.Create();
             // create dummy files
             var myApp13FilePath = Path.Combine(tempDir, "hello myapp 1.3.txt");
             var myApp14FilePath = Path.Combine(tempDir, "hello myapp 1.4.txt");
@@ -1238,14 +1201,12 @@ namespace NetSparkle.Tests.AppCastGenerator
                 var myApp14Signature = signatureManager.GetSignatureForFile(myApp14FileStream);
 
                 AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                    ? new XMLAppCastMaker(signatureManager, opts)
-                    : new JsonAppCastMaker(signatureManager, opts);
+                    ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), signatureManager, opts)
+                    : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), signatureManager, opts);
                 var appCastFileName = maker.GetPathToAppCastOutput(opts.OutputDirectory, opts.SourceBinaryDirectory);
                 File.WriteAllText(appCastFileName, string.Empty);
-                var appCastFileStream = File.OpenRead(appCastFileName);
-                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, appCastFileStream);
-                appCastFileStream.Dispose();
-                Assert.Equal(2, items.Count());
+                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, () => File.OpenRead(appCastFileName));
+                Assert.Equal(2, items.Count);
 
                 myApp13FileStream.Position = 0;
                 myApp14FileStream.Position = 0;
@@ -1310,7 +1271,7 @@ namespace NetSparkle.Tests.AppCastGenerator
                 Assert.NotNull(appCastObj);
                 Assert.NotEmpty(appCastObj.Items);
                 var updates = appCastHelper.FilterUpdates(appCastObj.Items);
-                Assert.Equal(2, updates.Count());
+                Assert.Equal(2, updates.Count);
 
                 myApp13FileStream.Position = 0;
                 myApp14FileStream.Position = 0;
@@ -1329,7 +1290,7 @@ namespace NetSparkle.Tests.AppCastGenerator
             finally
             {
                 // make sure tempDir always cleaned up
-                CleanUpDir(tempDir);
+                TemporaryDirectory.Delete(tempDir);
             }
         }
 
@@ -1339,7 +1300,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         public async Task CanSetChannel(AppCastMakerType appCastMakerType)
         {
             // setup test dir
-            var tempDir = GetCleanTempDir();
+            var tempDir = TemporaryDirectory.Create();
             // create dummy files
             var dummyFilePath = Path.Combine(tempDir, "hello myapp 1.3.txt");
             var dummyFilePath2 = Path.Combine(tempDir, "hello myapp 1.4.txt");
@@ -1369,14 +1330,12 @@ namespace NetSparkle.Tests.AppCastGenerator
                 Assert.True(signatureManager.KeysProvider.KeysExist());
 
                 AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                    ? new XMLAppCastMaker(signatureManager, opts)
-                    : new JsonAppCastMaker(signatureManager, opts);
+                    ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), signatureManager, opts)
+                    : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), signatureManager, opts);
                 var appCastFileName = maker.GetPathToAppCastOutput(opts.OutputDirectory, opts.SourceBinaryDirectory);
                 File.WriteAllText(appCastFileName, string.Empty);
-                var appCastFileStream = File.OpenRead(appCastFileName);
-                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, appCastFileStream);
-                appCastFileStream.Dispose();
-                Assert.Equal(2, items.Count());
+                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, () => File.OpenRead(appCastFileName));
+                Assert.Equal(2, items.Count);
                 // 1.4 should not be marked critical; 1.3 should be
                 Assert.Equal("1.4", items[0].Version);
                 Assert.False(items[0].IsCriticalUpdate);
@@ -1415,7 +1374,7 @@ namespace NetSparkle.Tests.AppCastGenerator
                 Assert.NotNull(appCastObj);
                 Assert.NotEmpty(appCastObj.Items);
                 var updates = appCastHelper.FilterUpdates(appCastObj.Items);
-                Assert.Equal(2, updates.Count());
+                Assert.Equal(2, updates.Count);
                 // 1.4 should not be marked critical; 1.3 should be
                 Assert.Equal("1.4", updates[0].Version);
                 Assert.False(updates[0].IsCriticalUpdate);
@@ -1427,7 +1386,7 @@ namespace NetSparkle.Tests.AppCastGenerator
             finally
             {
                 // make sure tempDir always cleaned up
-                CleanUpDir(tempDir);
+                TemporaryDirectory.Delete(tempDir);
             }
         }
 
@@ -1437,7 +1396,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         public void ChangelogNameInAppcastMatchesFilesystem(AppCastMakerType appCastMakerType)
         {
             // setup test dir
-            var tempDir = GetCleanTempDir();
+            var tempDir = TemporaryDirectory.Create();
             // create dummy files
             var dummyFilePath = Path.Combine(tempDir, "hello 1.0.txt");
             const int fileSizeBytes = 57;
@@ -1471,19 +1430,18 @@ namespace NetSparkle.Tests.AppCastGenerator
                 Assert.True(signatureManager.KeysProvider.KeysExist());
 
                 AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                    ? new XMLAppCastMaker(signatureManager, opts)
-                    : new JsonAppCastMaker(signatureManager, opts);
+                    ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), signatureManager, opts)
+                    : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), signatureManager, opts);
                 var appCastFileName = maker.GetPathToAppCastOutput(opts.OutputDirectory, opts.SourceBinaryDirectory);
                 File.WriteAllText(appCastFileName, string.Empty);
-                using var appCastFileStream = File.OpenRead(appCastFileName);
-                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, appCastFileStream);
+                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, () => File.OpenRead(appCastFileName));
                 Assert.Single(items);
                 Assert.EndsWith("change_log_1.0.md", items[0].ReleaseNotesLink);
             }
             finally
             {
                 // make sure tempDir always cleaned up
-                CleanUpDir(tempDir);
+                TemporaryDirectory.Delete(tempDir);
             }
         }
 
@@ -1493,14 +1451,14 @@ namespace NetSparkle.Tests.AppCastGenerator
         public void OverwriteExistingEntry(AppCastMakerType appCastMakerType)
         {
             // setup test dir
-            var tempDir = GetCleanTempDir();
+            var tempDir = TemporaryDirectory.Create();
             // create dummy files
             var dummyFilePath = Path.Combine(tempDir, "hello 1.0.0-beta1.txt");
             const int fileSizeBytes = 57;
             var tempData = RandomString(fileSizeBytes);
             File.WriteAllText(dummyFilePath, tempData);
 
-            var appCastData = @"";
+            string appCastData;
             // now create something with some actual data!
             if (appCastMakerType == AppCastMakerType.Xml)
             {
@@ -1583,20 +1541,16 @@ namespace NetSparkle.Tests.AppCastGenerator
                 Assert.True(signatureManager.KeysProvider.KeysExist());
 
                 AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                    ? new XMLAppCastMaker(signatureManager, opts)
-                    : new JsonAppCastMaker(signatureManager, opts);
-                var fakeAppCastFileStream = File.OpenRead(fakeAppCastFilePath);
-                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, fakeAppCastFileStream);
-                fakeAppCastFileStream.Dispose();
+                    ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), signatureManager, opts)
+                    : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), signatureManager, opts);
+                var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, () => File.OpenRead(fakeAppCastFilePath));
                 Assert.Single(items);
                 Assert.EndsWith("hello%201.0.0-beta1.txt", items[0].DownloadLink);
                 Assert.EndsWith("change_log_1.0.0-beta1.md", items[0].ReleaseNotesLink);
 
                 // now make sure file isn't overwritten if we don't have the option on
                 opts.OverwriteOldItemsInAppcast = false;
-                fakeAppCastFileStream = File.OpenRead(fakeAppCastFilePath);
-                (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, fakeAppCastFileStream);
-                fakeAppCastFileStream.Dispose();
+                (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, () => File.OpenRead(fakeAppCastFilePath));
                 Assert.Single(items);
                 Console.WriteLine(items[0].ReleaseNotesLink);
                 Assert.EndsWith("NetSparkleUpdate.exe", items[0].DownloadLink);
@@ -1605,7 +1559,7 @@ namespace NetSparkle.Tests.AppCastGenerator
             finally
             {
                 // make sure tempDir always cleaned up
-                CleanUpDir(tempDir);
+                TemporaryDirectory.Delete(tempDir);
             }
         }
 
@@ -1615,8 +1569,8 @@ namespace NetSparkle.Tests.AppCastGenerator
         public void CanGetSemVerLikeVersionsFromExistingAppCast(AppCastMakerType appCastMakerType)
         {
             AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                ? new XMLAppCastMaker(_fixture.GetSignatureManager(), new Options())
-                : new JsonAppCastMaker(_fixture.GetSignatureManager(), new Options());
+                ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), _fixture.GetSignatureManager(), new Options())
+                : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), _fixture.GetSignatureManager(), new Options());
             // create fake app cast file
             var appCastData = @"";
             var fakeAppCastFilePath = Path.GetTempFileName();
@@ -1740,12 +1694,12 @@ namespace NetSparkle.Tests.AppCastGenerator
             // GitHub: #643
             // create initial app cast that already has data in it
             AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                ? new XMLAppCastMaker(_fixture.GetSignatureManager(), new Options())
-                : new JsonAppCastMaker(_fixture.GetSignatureManager(), new Options());
+                ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), _fixture.GetSignatureManager(), new Options())
+                : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), _fixture.GetSignatureManager(), new Options());
             // create fake app cast file
             var appCastData = @"";
             // setup test dir
-            var tempDir = GetCleanTempDir();
+            var tempDir = TemporaryDirectory.Create();
             var tmpAppCastFileName = "myappcast";
             var fakeAppCastFilePath = Path.Combine(tempDir, tmpAppCastFileName + "." + maker.GetAppCastExtension());
             File.WriteAllText(fakeAppCastFilePath, appCastData);
@@ -1844,8 +1798,8 @@ namespace NetSparkle.Tests.AppCastGenerator
                 HumanReadableOutput = true,
             };
             maker = appCastMakerType == AppCastMakerType.Xml
-                ? new XMLAppCastMaker(_fixture.GetSignatureManager(), opts)
-                : new JsonAppCastMaker(_fixture.GetSignatureManager(), opts);
+                ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), _fixture.GetSignatureManager(), opts)
+                : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), _fixture.GetSignatureManager(), opts);
 
             try
             {
@@ -1853,8 +1807,7 @@ namespace NetSparkle.Tests.AppCastGenerator
                 Assert.True(signatureManager.KeysProvider.KeysExist());
 
                 var appCastFileName = maker.GetPathToAppCastOutput(opts.OutputDirectory, opts.SourceBinaryDirectory, opts.OutputFileName);
-                using var appCastFileStream = File.OpenRead(appCastFileName);
-                (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, appCastFileStream);
+                (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, () => File.OpenRead(appCastFileName));
                 Assert.NotNull(items);
                 Assert.Equal(2, items.Count);
                 Assert.Equal("2.1", items[0].Version);
@@ -1865,7 +1818,7 @@ namespace NetSparkle.Tests.AppCastGenerator
             finally
             {
                 // make sure tempDir always cleaned up
-                CleanUpDir(tempDir);
+                TemporaryDirectory.Delete(tempDir);
             }
         }
 
@@ -1901,7 +1854,7 @@ namespace NetSparkle.Tests.AppCastGenerator
   </PropertyGroup>
 </Project>".Trim();
             var program = @"Console.WriteLine(""Hello, World!"");";
-            var tempDir = GetCleanTempDir();
+            var tempDir = TemporaryDirectory.Create();
             var csprojPath = Path.Combine(tempDir, "proj.csproj");
             var programPath = Path.Combine(tempDir, "Program.cs");
             var innerFolder = RandomString(10);
@@ -1976,13 +1929,11 @@ namespace NetSparkle.Tests.AppCastGenerator
                     Assert.True(signatureManager.KeysProvider.KeysExist());
 
                     AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                        ? new XMLAppCastMaker(signatureManager, opts)
-                        : new JsonAppCastMaker(signatureManager, opts);
+                        ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), signatureManager, opts)
+                        : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), signatureManager, opts);
                     var appCastFileName = maker.GetPathToAppCastOutput(opts.OutputDirectory, opts.SourceBinaryDirectory);
                     File.WriteAllText(appCastFileName, string.Empty);
-                    var appCastFileStream = File.OpenRead(appCastFileName);
-                    var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, appCastFileStream);
-                    appCastFileStream.Dispose();
+                    var (items, productName) = maker.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory, opts.ReparseExistingAppCast, () => File.OpenRead(appCastFileName));
                     if (items != null)
                     {
                         using var appCastFileWriteStream = File.OpenWrite(appCastFileName);
@@ -1998,7 +1949,7 @@ namespace NetSparkle.Tests.AppCastGenerator
                     Assert.Equal(new FileInfo(dllPath).Length, items[0].UpdateSize);
 
                     // read back and make sure things are the same
-                    appCastFileStream = File.OpenRead(appCastFileName);
+                    var appCastFileStream = File.OpenRead(appCastFileName);
                     (items, productName) = maker.GetItemsAndProductNameFromExistingAppCast(appCastFileStream, true);
                     appCastFileStream.Dispose();
                     Assert.Single(items);
@@ -2017,7 +1968,7 @@ namespace NetSparkle.Tests.AppCastGenerator
             finally
             {
                 // make sure tempDir always cleaned up
-                CleanUpDir(tempDir);
+                TemporaryDirectory.Delete(tempDir);
             }
         }
 
@@ -2032,8 +1983,8 @@ namespace NetSparkle.Tests.AppCastGenerator
             var signatureManager = _fixture.GetSignatureManager();
 
             AppCastMaker maker = appCastMakerType == AppCastMakerType.Xml
-                ? new XMLAppCastMaker(signatureManager, opts)
-                : new JsonAppCastMaker(signatureManager, opts);
+                ? new XMLAppCastMaker(new FakeLogger<XMLAppCastMaker>(), signatureManager, opts)
+                : new JsonAppCastMaker(new FakeLogger<JsonAppCastMaker>(), signatureManager, opts);
 
             Assert.Equal(expected, maker.GetPathToAppCastOutput(desiredOutputDirectory, sourceBinaryDirectory).Replace('\\', '/'));
         }

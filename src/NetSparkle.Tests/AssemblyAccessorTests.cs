@@ -1,17 +1,11 @@
-﻿using NetSparkleUpdater;
-using NetSparkleUpdater.AppCastHandlers;
+﻿using NetSparkle.Tests.Common;
 using NetSparkleUpdater.AssemblyAccessors;
 using Org.BouncyCastle.Security;
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading.Tasks;
 using Xunit;
 
 namespace NetSparkleUnitTests
@@ -47,25 +41,16 @@ namespace NetSparkleUnitTests
 
         public void Dispose()
         {
-            if (Directory.Exists(_tmpDir))
-            {
-                Directory.Delete(_tmpDir, true);
-            }
+            Dispose(true);
+            GC.SuppressFinalize(this);
         }
 
-        // TODO: refactor some of these common test methods (between app cast and sparkle testing)
-        // to a common testing DLL or something
-        private string GetCleanTempDir()
+        protected virtual void Dispose(bool disposing)
         {
-            var tempPath = Path.GetTempPath();
-            var tempDir = Path.Combine(tempPath, "netsparkle-unit-tests-13927");
-            // remove any files set up in previous tests
-            if (Directory.Exists(tempDir))
+            if (disposing)
             {
-                Directory.Delete(tempDir, true);
+                TemporaryDirectory.Delete(_tmpDir);
             }
-            Directory.CreateDirectory(tempDir);
-            return tempDir;
         }
 
         // https://stackoverflow.com/a/1344242/3938401
@@ -111,7 +96,7 @@ namespace NetSparkleUnitTests
   </PropertyGroup>
 </Project>".Trim();
             var program = @"Console.WriteLine(""Hello, World!"");";
-            _tmpDir = GetCleanTempDir();
+            _tmpDir = TemporaryDirectory.Create();
             var csprojPath = Path.Combine(_tmpDir, "proj.csproj");
             var programPath = Path.Combine(_tmpDir, "Program.cs");
             var innerFolder = RandomString(10);
@@ -163,7 +148,6 @@ namespace NetSparkleUnitTests
             }
         }
     }
-
 
     [CollectionDefinition("Assembly collection")]
     public class AssemblyCollection : ICollectionFixture<AssemblyAccessorTestsFixture>
