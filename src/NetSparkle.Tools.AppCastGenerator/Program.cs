@@ -9,7 +9,7 @@ using System.Text;
 
 namespace NetSparkleUpdater.AppCastGenerator
 {
-    public class Program
+    internal class Program
     {
         private class MicrosoftLoggingHelpWriter : TextWriter
         {
