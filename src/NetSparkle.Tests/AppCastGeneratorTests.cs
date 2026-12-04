@@ -59,7 +59,7 @@ namespace NetSparkleUnitTests
             Assert.Equal("1.1", deserialized.Items[1].Version);
             Assert.Equal("0.9", deserialized.Items[2].Version);
             // test with other methods
-            deserialized = await maker.DeserializeAppCastAsync(serialized);
+            deserialized = await maker.DeserializeAppCastAsync(serialized, TestContext.Current.CancellationToken);
             Assert.Equal(3, deserialized.Items.Count);
             Assert.Equal("1.3", deserialized.Items[0].Version);
             Assert.Equal("1.1", deserialized.Items[1].Version);
@@ -74,7 +74,7 @@ namespace NetSparkleUnitTests
                 Assert.Equal("1.3", deserialized.Items[0].Version);
                 Assert.Equal("1.1", deserialized.Items[1].Version);
                 Assert.Equal("0.9", deserialized.Items[2].Version);
-                deserialized = await maker.DeserializeAppCastFromFileAsync(path);
+                deserialized = await maker.DeserializeAppCastFromFileAsync(path, TestContext.Current.CancellationToken);
                 Assert.Equal(3, deserialized.Items.Count);
                 Assert.Equal("1.3", deserialized.Items[0].Version);
                 Assert.Equal("1.1", deserialized.Items[1].Version);
@@ -155,13 +155,13 @@ namespace NetSparkleUnitTests
             {
                 if (parameterType == typeof(string))
                 {
-                    serialized = await maker.SerializeAppCastAsync(appCast);
+                    serialized = await maker.SerializeAppCastAsync(appCast, TestContext.Current.CancellationToken);
                 }
                 else
                 {
                     var path = Path.GetTempFileName();
                     var fileWriteStream = File.OpenWrite(path);
-                    await maker.SerializeAppCastAsync(appCast, fileWriteStream);
+                    await maker.SerializeAppCastAsync(appCast, fileWriteStream, TestContext.Current.CancellationToken);
                     fileWriteStream.Dispose();
                     serialized = File.ReadAllText(path);
                     File.Delete(path);
@@ -177,7 +177,7 @@ namespace NetSparkleUnitTests
             else if (serializeFuncName == nameof(AppCastGeneratorExtensions.SerializeAppCastToFileAsync))
             {
                 var path = Path.GetTempFileName();
-                await maker.SerializeAppCastToFileAsync(appCast, path);
+                await maker.SerializeAppCastToFileAsync(appCast, path, TestContext.Current.CancellationToken);
                 serialized = File.ReadAllText(path);
                 File.Delete(path);
             }
@@ -355,14 +355,14 @@ namespace NetSparkleUnitTests
             {
                 if (parameterType == typeof(string))
                 {
-                    deserialized = await maker.DeserializeAppCastAsync(appCastToDeserialize);
+                    deserialized = await maker.DeserializeAppCastAsync(appCastToDeserialize, TestContext.Current.CancellationToken);
                 }
                 else
                 {
                     var path = Path.GetTempFileName();
                     File.WriteAllText(path, appCastToDeserialize);
                     var fileStream = File.OpenRead(path);
-                    deserialized = await maker.DeserializeAppCastAsync(fileStream);
+                    deserialized = await maker.DeserializeAppCastAsync(fileStream, TestContext.Current.CancellationToken);
                     fileStream.Dispose();
                     File.Delete(path);
                 }
@@ -378,7 +378,7 @@ namespace NetSparkleUnitTests
             {
                 var path = Path.GetTempFileName();
                 File.WriteAllText(path, appCastToDeserialize);
-                deserialized = await maker.DeserializeAppCastFromFileAsync(path);
+                deserialized = await maker.DeserializeAppCastFromFileAsync(path, TestContext.Current.CancellationToken);
                 File.Delete(path);
             }
             // now that we have the app cast, test the data in it
