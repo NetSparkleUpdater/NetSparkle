@@ -7,8 +7,8 @@ namespace NetSparkle.Tests.AppCastGenerator
     public class EnvironmentKeysProviderTests : IDisposable
     {
         private readonly EnvironmentKeysProvider _provider;
-        private readonly string? _originalPrivateKey;
-        private readonly string? _originalPublicKey;
+        private readonly string _originalPrivateKey;
+        private readonly string _originalPublicKey;
 
         public EnvironmentKeysProviderTests()
         {

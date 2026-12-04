@@ -1,36 +1,46 @@
-﻿using System;
-using System.IO;
+﻿using CommandLine;
+using Microsoft.Extensions.Logging;
+using NetSparkleUpdater.Tools.AppCastGenerator;
+using System;
 using System.Collections.Generic;
-using CommandLine;
+using System.IO;
 using System.Linq;
-using Console = Colorful.Console;
-using System.Drawing;
-using NetSparkleUpdater.AppCastGenerator;
+using System.Text;
 
-namespace NetSparkleUpdater.Tools.AppCastGenerator
+namespace NetSparkleUpdater.AppCastGenerator
 {
-    internal class Program
+    public class Program
     {
-        static int Main(string[] args)
+        private class MicrosoftLoggingHelpWriter : TextWriter
         {
-            // By default, if no args given, print help
-            if (args.Length == 0)
+            public override Encoding Encoding => Encoding.UTF8;
+
+            private readonly ILogger _logger;
+
+            public MicrosoftLoggingHelpWriter(ILogger logger)
             {
-                args = ["--help"];
+                _logger = logger;
             }
-            return (int)Parser.Default.ParseArguments<Options>(args)
-                .MapResult(
-                    Run,
-                    errs => HandleParseError(errs));
+
+            public override void Write(string? value)
+            {
+                base.Write(value);
+
+                if (_logger.IsEnabled(LogLevel.Information))
+                {
+                    _logger.LogInformation("{Value}", value);
+                }
+            }
         }
 
-        static ExitCode Run(Options opts)
+        static int Main(string[] args)
         {
-            if (opts.ShowExtendedExamples)
+            var loggerFactory = LoggerFactory.Create(builder =>
             {
-                PrintExtendedExamples();
-                return ExitCode.Success;
-            }
+                builder.AddConsole();
+            });
+
+            var logger = loggerFactory.CreateLogger<Program>();
 
             var keysProvider = new KeysProvider(
             [
@@ -38,147 +48,212 @@ namespace NetSparkleUpdater.Tools.AppCastGenerator
                 new ValueKeysProvider(),
                 new FileKeysProvider()
             ]);
-            var signatureManager = new SignatureManager(keysProvider);
+
+            var signatureManager = new SignatureManager(keysProvider, loggerFactory.CreateLogger<SignatureManager>());
+
+            return Run(args, loggerFactory, signatureManager);
+        }
+
+        internal static int Run(string[] args, ILoggerFactory loggerFactory, SignatureManager signatureManager)
+        {
+            // By default, if no args given, print help
+            if (args.Length == 0)
+            {
+                args = ["--help"];
+            }
+
+            Parser parser = new(settings => settings.HelpWriter = new MicrosoftLoggingHelpWriter(loggerFactory.CreateLogger<Program>()));
+
+            return (int)parser.ParseArguments<Options>(args)
+                .MapResult(
+                    opts => Run(opts, loggerFactory, signatureManager),
+                    errs => HandleParseError(errs));
+        }
+
+        private static ExitCode Run(Options opts, ILoggerFactory loggerFactory, SignatureManager signatureManager)
+        {
+            ILogger<Program> logger = loggerFactory.CreateLogger<Program>();
+
+            if (opts.ShowExtendedExamples)
+            {
+                PrintExtendedExamples(logger);
+
+                return ExitCode.Success;
+            }
 
             if (!string.IsNullOrWhiteSpace(opts.PathToKeyFiles))
             {
-                var fileKeysProvider = keysProvider.GetRequiredProvider<FileKeysProvider>();
+                var fileKeysProvider = signatureManager.KeysProvider.GetRequiredProvider<FileKeysProvider>();
                 fileKeysProvider.SetStorageDirectory(opts.PathToKeyFiles);
             }
 
             if (opts.ExportKeys)
             {
-                if (!signatureManager.KeysProvider.KeysExist())
-                {
-                    Console.WriteLine("Error: You must first generate keys before trying to export them!", Color.Red);
-                    return ExitCode.ErrorKeysDoNotExist;
-                }
-                var privateKey = keysProvider.GetPrivateKey();
-                var publicKey = keysProvider.GetPublicKey();
+                var privateKey = signatureManager.KeysProvider.GetPrivateKey();
+                var publicKey = signatureManager.KeysProvider.GetPublicKey();
+
                 if (privateKey == null)
                 {
-                    Console.WriteLine("Error: Could not load private key!", Color.Red);
+                    logger.LogError("Could not load private key!");
+
                     return ExitCode.ErrorCouldNotLoadPrivateKey;
                 }
+
                 if (publicKey == null)
                 {
-                    Console.WriteLine("Error: Could not load public key!", Color.Red);
+                    logger.LogError("Could not load public key!");
+
                     return ExitCode.ErrorCouldNotLoadPublicKey;
                 }
-                Console.WriteLine("Private Key:");
-                Console.WriteLine(Convert.ToBase64String(privateKey));
-                Console.WriteLine("Public Key:");
-                Console.WriteLine(Convert.ToBase64String(publicKey));
+
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation("Private Key:");
+                    logger.LogInformation("{PrivateKey}", Convert.ToBase64String(privateKey));
+                    logger.LogInformation("Public Key:");
+                    logger.LogInformation("{PublicKey}", Convert.ToBase64String(publicKey));
+                }
+
                 return ExitCode.Success;
             }
 
             if (opts.GenerateKeys)
             {
                 var didSucceed = signatureManager.Generate(opts.ForceRegeneration);
+
                 if (didSucceed)
                 {
-                    Console.WriteLine("Keys successfully generated", Color.Green);
+                    logger.LogInformation("Keys successfully generated");
+
                     return ExitCode.Success;
                 }
-                Console.WriteLine("Keys failed to generate", Color.Red);
+
+                logger.LogError("Keys failed to generate");
+
                 return ExitCode.ErrorKeyGenerationFailed;
             }
 
             if (!string.IsNullOrWhiteSpace(opts.PublicKeyOverride))
             {
-                var valueKeysProvider = keysProvider.GetRequiredProvider<ValueKeysProvider>();
+                var valueKeysProvider = signatureManager.KeysProvider.GetRequiredProvider<ValueKeysProvider>();
                 valueKeysProvider.SetPublicKey(opts.PublicKeyOverride);
             }
 
             if (!string.IsNullOrWhiteSpace(opts.PrivateKeyOverride))
             {
-                var valueKeysProvider = keysProvider.GetRequiredProvider<ValueKeysProvider>();
+                var valueKeysProvider = signatureManager.KeysProvider.GetRequiredProvider<ValueKeysProvider>();
                 valueKeysProvider.SetPrivateKey(opts.PrivateKeyOverride);
             }
 
             if (opts.BinaryToSign != null)
             {
-                using var binaryToSignStream = File.OpenRead(opts.BinaryToSign);
-                
-                var signature = signatureManager.GetSignatureForFile(binaryToSignStream);
-
-                if (signature == null)
+                if (File.Exists(opts.BinaryToSign))
                 {
-                    Console.WriteLine("Error: Could not generate signature for binary!", Color.Red);
+                    using var binaryToSignStream = File.OpenRead(opts.BinaryToSign);
+
+                    var signature = signatureManager.GetSignatureForFile(binaryToSignStream);
+
+                    if (signature == null)
+                    {
+                        logger.LogError("Could not generate signature for binary!");
+
+                        return ExitCode.ErrorCouldNotGenerateSignature;
+                    }
+
+                    if (logger.IsEnabled(LogLevel.Information))
+                    {
+                        logger.LogInformation("Signature: {Signature}", signature);
+                    }
+
+                    return ExitCode.Success;
+                }
+                else
+                {
+                    logger.LogError("File not found: {BinaryToSign}", opts.BinaryToSign);
 
                     return ExitCode.ErrorCouldNotGenerateSignature;
                 }
-
-                Console.WriteLine($"Signature: {signature}", Color.Green);
-
-                return ExitCode.Success;
             }
 
             if (opts.BinaryToVerify != null)
             {
                 using var binaryToVerifyStream = File.OpenRead(opts.BinaryToVerify);
 
-                var result = signatureManager.VerifySignature(binaryToVerifyStream, opts.Signature ?? string.Empty);
-
-                if (result)
+                if (!string.IsNullOrEmpty(opts.Signature))
                 {
-                    Console.WriteLine($"Signature valid", Color.Green);
+                    var result = signatureManager.VerifySignature(binaryToVerifyStream, opts.Signature);
 
-                    return ExitCode.Success;
+                    if (result)
+                    {
+                        logger.LogInformation($"Signature valid");
+
+                        return ExitCode.Success;
+                    }
                 }
 
-                Console.WriteLine($"Signature invalid", Color.Red);
+                logger.LogError($"Signature invalid");
 
                 return ExitCode.ErrorSignatureInvalid;
             }
 
             // actually create the app cast
             AppCastMaker generator = opts.OutputType?.ToLowerInvariant() != "json"
-                ? new XMLAppCastMaker(signatureManager, opts)
-                : new JsonAppCastMaker(signatureManager, opts);
+                ? new XMLAppCastMaker(loggerFactory.CreateLogger<XMLAppCastMaker>(), signatureManager, opts)
+                : new JsonAppCastMaker(loggerFactory.CreateLogger<JsonAppCastMaker>(), signatureManager, opts);
             var appCastFileName = generator.GetPathToAppCastOutput(
                 opts.OutputDirectory ?? ".",
                 opts.SourceBinaryDirectory ?? ".",
                 opts.OutputFileName ?? "appcast"
             );
             var outputDirName = Path.GetDirectoryName(appCastFileName);
+
             if (outputDirName == null || string.IsNullOrWhiteSpace(outputDirName))
             {
-                Console.WriteLine("Output directory name is null/whitespace", Color.Red);
+                logger.LogError("Output directory name is null/whitespace");
+
                 return ExitCode.ErrorNoOutputDirectory;
             }
+
             if (!Directory.Exists(outputDirName))
             {
-                Console.WriteLine("Creating {0}", outputDirName);
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation("Creating {OutputDirName}", outputDirName);
+                }
+
                 Directory.CreateDirectory(outputDirName);
             }
 
-            (List<AppCastItem>? Items, string? ProductName) appCastData;
+            (List<AppCastItem>? Items, string? ProductName) = generator.LoadAppCastItemsAndProductName(
+                opts.SourceBinaryDirectory ?? ".",
+                opts.ReparseExistingAppCast,
+                () => File.OpenRead(appCastFileName),
+                opts.FileToAddToAppCast ?? string.Empty);
 
-            using (var appCastReadStream = File.OpenRead(appCastFileName))
-            {
-                appCastData = generator.LoadAppCastItemsAndProductName(opts.SourceBinaryDirectory ?? ".", opts.ReparseExistingAppCast, appCastReadStream, opts.FileToAddToAppCast ?? "");
-            }
-
-            if (appCastData.Items != null)
+            if (Items != null)
             {
                 using var appCastWriteStream = File.OpenWrite(appCastFileName);
-                generator.SerializeItems(appCastData.Items, appCastData.ProductName ?? "", appCastWriteStream);
-                generator.CreateSignatureFile(appCastFileName, opts.SignatureFileExtension ?? "");
+
+                generator.SerializeItems(Items, ProductName ?? string.Empty, appCastWriteStream);
+                generator.CreateSignatureFile(appCastFileName, opts.SignatureFileExtension ?? string.Empty);
+
                 return ExitCode.Success;
             }
-            Console.WriteLine("Error: Could not load app cast items", Color.Red);
+
+            logger.LogError("Could not load app cast items");
+
             return ExitCode.ErrorCouldNotLoadAppCastItems;
         }
 
         static ExitCode HandleParseError(IEnumerable<Error> errs)
         {
             errs.Output();
+
             // --help and --version are not errors
             return errs.All(e => e is HelpRequestedError or VersionRequestedError) ? ExitCode.Success : ExitCode.ErrorInvalidArguments;
         }
 
-        static void PrintExtendedExamples()
+        static void PrintExtendedExamples(ILogger logger)
         {
             var examples = @"
 #### Key Generation
@@ -241,7 +316,11 @@ netsparkle-generate-appcast --reparse-existing --overwrite-old-items
 netsparkle-generate-appcast --reparse-existing --file-version 1.2.1
 
 ";
-            Console.Write(examples);
+
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("{Examples}", examples);
+            }
         }
     }
 }
