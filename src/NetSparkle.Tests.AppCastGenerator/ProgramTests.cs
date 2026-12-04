@@ -10,6 +10,7 @@ using Xunit;
 
 namespace NetSparkle.Tests.AppCastGenerator
 {
+    [Collection(SignatureManagerFixture.CollectionName)]
     public class ProgramTests : IDisposable
     {
         private readonly FakeLogCollector _fakeLogCollector;

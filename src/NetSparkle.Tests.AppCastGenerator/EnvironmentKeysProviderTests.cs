@@ -4,6 +4,7 @@ using Xunit;
 
 namespace NetSparkle.Tests.AppCastGenerator
 {
+    [Collection(SignatureManagerFixture.CollectionName)]
     public class EnvironmentKeysProviderTests : IDisposable
     {
         private readonly EnvironmentKeysProvider _provider;
