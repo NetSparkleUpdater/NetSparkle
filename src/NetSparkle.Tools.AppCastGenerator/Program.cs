@@ -92,6 +92,13 @@ namespace NetSparkleUpdater.AppCastGenerator
                 var privateKey = signatureManager.KeysProvider.GetPrivateKey();
                 var publicKey = signatureManager.KeysProvider.GetPublicKey();
 
+                if (privateKey == null && publicKey == null)
+                {
+                    logger.LogError("You must first generate keys before trying to export them!");
+
+                    return ExitCode.ErrorKeysDoNotExist;
+                }
+
                 if (privateKey == null)
                 {
                     logger.LogError("Could not load private key!");

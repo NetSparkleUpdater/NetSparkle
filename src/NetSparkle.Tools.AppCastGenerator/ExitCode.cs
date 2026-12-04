@@ -9,12 +9,13 @@ namespace NetSparkleUpdater.Tools.AppCastGenerator
     {
         Success = 0,
         ErrorInvalidArguments = 1,
-        ErrorCouldNotLoadPrivateKey = 2,
-        ErrorCouldNotLoadPublicKey = 3,
-        ErrorKeyGenerationFailed = 4,
-        ErrorCouldNotGenerateSignature = 5,
-        ErrorSignatureInvalid = 6,
-        ErrorNoOutputDirectory = 7,
-        ErrorCouldNotLoadAppCastItems = 8,
+        ErrorKeysDoNotExist = 2,
+        ErrorCouldNotLoadPrivateKey = 3,
+        ErrorCouldNotLoadPublicKey = 4,
+        ErrorKeyGenerationFailed = 5,
+        ErrorCouldNotGenerateSignature = 6,
+        ErrorSignatureInvalid = 7,
+        ErrorNoOutputDirectory = 8,
+        ErrorCouldNotLoadAppCastItems = 9,
     }
 }

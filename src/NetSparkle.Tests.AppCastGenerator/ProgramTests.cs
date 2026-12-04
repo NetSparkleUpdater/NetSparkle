@@ -192,8 +192,10 @@ namespace NetSparkle.Tests.AppCastGenerator
         }
 
         [Fact]
-        public void ExportKeys_WithNoPrivateKey_Fails()
+        public void ExportKeys_WithNoPrivateKey_ReturnsPrivateKeyError()
         {
+            File.WriteAllText(Path.Combine(_temporaryDirectory, FileKeysProvider.PublicKeyFileName), Convert.ToBase64String(new byte[] { 1, 2, 3 }));
+
             string[] args =
             [
                 "--export"
@@ -210,11 +212,29 @@ namespace NetSparkle.Tests.AppCastGenerator
         }
 
         [Fact]
-        public void ExportKeys_WithNoPublicKey_Fails()
+        public void ExportKeys_WithNoKeys_ReturnsKeyGenerationError()
+        {
+            string[] args =
+            [
+                "--export"
+            ];
+
+            int result = Program.Run(args, _loggerFactory, _signatureManager);
+
+            Assert.Equal((int)ExitCode.ErrorKeysDoNotExist, result);
+
+            var snapshot = _fakeLogCollector.GetSnapshot();
+
+            Assert.Single(snapshot);
+            Assert.NotNull(snapshot.FirstOrDefault(m => m.Level == LogLevel.Error && m.Message.Equals("You must first generate keys before trying to export them!")));
+        }
+
+        [Fact]
+        public void ExportKeys_WithNoPublicKey_ReturnsPublicKeyError()
         {
             string defaultStorageDirectory = _temporaryDirectory;
 
-            File.WriteAllText(Path.Combine(defaultStorageDirectory, FileKeysProvider.PrivateKeyFileName), string.Empty);
+            File.WriteAllText(Path.Combine(defaultStorageDirectory, FileKeysProvider.PrivateKeyFileName), Convert.ToBase64String(new byte[] { 1, 2, 3 }));
 
             string[] args =
             [
