@@ -3,26 +3,25 @@
         <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     </PropertyGroup>
     <ItemGroup>
-        <PackageVersion Include="AsmResolver.DotNet" Version="5.5.1" />
+        <PackageVersion Include="AsmResolver.DotNet" Version="6.1.0" />
         <PackageVersion Include="Avalonia.Desktop" Version="12.0.1" />
         <PackageVersion Include="Avalonia.HtmlRenderer" Version="12.0.0" />
         <PackageVersion Include="Avalonia.Themes.Simple" Version="12.0.1" />
         <PackageVersion Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
-        <PackageVersion Include="BouncyCastle.Cryptography" Version="2.5.1" />
+        <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0" />
         <PackageVersion Include="Colorful.Console" Version="1.2.15" />
         <PackageVersion Include="CommandLineParser" Version="2.9.1" />
-        <PackageVersion Include="coverlet.collector" Version="6.0.4" />
+        <PackageVersion Include="coverlet.collector" Version="10.1.1" />
         <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
         <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="10.0.15" />
         <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="10.0.15" />
         <PackageVersion Include="Microsoft.Extensions.Logging.EventSource" Version="10.0.15" />
-        <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
+        <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
         <PackageVersion Include="MimeTypes" Version="2.5.2" />
-        <PackageVersion Include="Moq" Version="4.20.70" />
+        <PackageVersion Include="Moq" Version="4.21.0" />
         <PackageVersion Include="NetSparkleUpdater.Chaos.NaCl" Version="0.9.5" />
-        <PackageVersion Include="xunit" Version="2.9.3" />
-        <PackageVersion Include="xunit.extensibility.execution" Version="2.9.3" />
-        <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
+        <PackageVersion Include="xunit.v3" Version="4.0.3" />
+        <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
     </ItemGroup>
     <ItemGroup Condition="'$(TargetFramework)' == 'net47'">
         <PackageVersion Include="System.Resources.Extensions" Version="9.0.8" />
