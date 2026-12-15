@@ -1,8 +1,8 @@
 using Chaos.NaCl;
+using Microsoft.Extensions.Logging;
 using System;
 using System.IO;
 using System.Security.Cryptography;
-using Console = Colorful.Console;
 
 namespace NetSparkleUpdater.AppCastGenerator
 {
@@ -10,48 +10,63 @@ namespace NetSparkleUpdater.AppCastGenerator
     {
         public KeysProvider KeysProvider { get; }
 
-        public SignatureManager(KeysProvider keysProvider)
+        private readonly ILogger _logger;
+
+        public SignatureManager(KeysProvider keysProvider, ILogger<SignatureManager> logger)
         {
             KeysProvider = keysProvider;
+            _logger = logger;
         }
 
         public bool Generate(bool force = false)
         {
             if (KeysProvider.KeysExist() && !force)
             {
-                Console.WriteLine("Keys already exist, use --force to force regeneration");
+                _logger.LogError("Keys already exist, use --force to force regeneration");
+
                 return false;
             }
 
             // start key generation
-            Console.WriteLine("Generating key pair...");
+            _logger.LogInformation("Generating key pair...");
 
+            var (privateKey, publicKey) = GenerateKeys();
+
+            var publicKeyBase64 = Convert.ToBase64String(publicKey);
+            var privateKeyBase64 = Convert.ToBase64String(privateKey);
+
+            FileKeysProvider fileKeysProvider = KeysProvider.GetRequiredProvider<FileKeysProvider>();
+
+            fileKeysProvider.SetPrivateKey(privateKeyBase64);
+            fileKeysProvider.SetPublicKey(publicKeyBase64);
+
+            if (_logger.IsEnabled(LogLevel.Information))
+            {
+                _logger.LogInformation("Storing public/private keys to {StoragePath}", fileKeysProvider.GetStorageDirectory());
+            }
+
+            return true;
+        }
+
+        internal static (byte[] PrivateKey, byte[] PublicKey) GenerateKeys()
+        {
             var seed = RandomNumberGenerator.GetBytes(32);
             //Ed25519.KeyPairFromSeed(out byte[] publicKey, out byte[] privateKey, seed);
             var publicKey = Ed25519.PublicKeyFromSeed(seed);
 
-            var pubKeyBase64 = Convert.ToBase64String(publicKey);
-            var privKeyBase64 = Convert.ToBase64String(seed);
-
-            FileKeysProvider fileKeysProvider = KeysProvider.GetRequiredProvider<FileKeysProvider>();
-
-            fileKeysProvider.SetPrivateKey(privKeyBase64);
-            fileKeysProvider.SetPublicKey(pubKeyBase64);
-
-            Console.WriteLine("Storing public/private keys to " + fileKeysProvider.GetStorageDirectory());
-            return true;
+            return (seed, publicKey);
         }
 
         public bool VerifySignature(Stream stream, string signature)
         {
             if (!KeysProvider.KeysExist())
             {
-                Console.WriteLine("Keys do not exist");
+                _logger.LogError("Keys do not exist");
+
                 return false;
             }
 
             // code for reading stream in chunks modified from https://stackoverflow.com/a/7542077/3938401
-            byte[] bHash = Convert.FromBase64String(signature);
             const int chunkSize = 1024 * 1024 * 25;
             var validator = new Ed25519Signer();
             validator.InitWithNonExpandedPrivateKey(KeysProvider.GetPublicKey(), KeysProvider.GetPrivateKey());
@@ -69,7 +84,8 @@ namespace NetSparkleUpdater.AppCastGenerator
         {
             if (!KeysProvider.KeysExist())
             {
-                Console.WriteLine("Keys do not exist");
+                _logger.LogError("Keys do not exist");
+
                 return null;
             }
 
@@ -86,7 +102,7 @@ namespace NetSparkleUpdater.AppCastGenerator
             return Convert.ToBase64String(validator.GenerateSignature());
         }
 
-        public string GetSignatureForData(byte[] data)
+        internal string GetSignatureForData(byte[] data)
         {
             var signer = new Ed25519Signer();
             signer.InitWithNonExpandedPrivateKey(KeysProvider.GetPublicKey(), KeysProvider.GetPrivateKey());

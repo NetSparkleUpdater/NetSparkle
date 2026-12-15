@@ -14,7 +14,8 @@ namespace NetSparkle.Tests.AppCastGenerator
 
         public FileKeysProviderTests()
         {
-            _testDirectory = Path.Combine(Path.GetTempPath(), $"FileKeysProvider-Tests-{Guid.NewGuid()}");
+            _testDirectory = Path.Combine(Path.GetTempPath(), $"FileKeysProvider-Tests-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(_testDirectory);
 
             _provider = new FileKeysProvider();
             _provider.SetStorageDirectory(_testDirectory);
@@ -44,7 +45,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         [Fact]
         public void SetStorageDirectory_CreatesDirectoryIfNotExists()
         {
-            var newPath = Path.Combine(Path.GetTempPath(), $"new-storage-{Guid.NewGuid()}");
+            var newPath = Path.Combine(Path.GetTempPath(), $"new-storage-{Guid.NewGuid():N}");
 
             Assert.False(Directory.Exists(newPath));
 
@@ -58,7 +59,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         [Fact]
         public void SetStorageDirectory_UpdatesStoragePath()
         {
-            var newPath = Path.Combine(Path.GetTempPath(), $"storage-update-{Guid.NewGuid()}");
+            var newPath = Path.Combine(Path.GetTempPath(), $"storage-update-{Guid.NewGuid():N}");
 
             _provider.SetStorageDirectory(newPath);
 
@@ -227,7 +228,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         [Fact]
         public void SetStorageDirectory_WithExistingDirectory_DoesNotThrow()
         {
-            var existingPath = Path.Combine(Path.GetTempPath(), $"existing-{Guid.NewGuid()}");
+            var existingPath = Path.Combine(Path.GetTempPath(), $"existing-{Guid.NewGuid():N}");
 
             Directory.CreateDirectory(existingPath);
 
@@ -252,8 +253,8 @@ namespace NetSparkle.Tests.AppCastGenerator
             var provider1 = new FileKeysProvider();
             var provider2 = new FileKeysProvider();
 
-            var path1 = Path.Combine(Path.GetTempPath(), $"provider1-{Guid.NewGuid()}");
-            var path2 = Path.Combine(Path.GetTempPath(), $"provider2-{Guid.NewGuid()}");
+            var path1 = Path.Combine(Path.GetTempPath(), $"provider1-{Guid.NewGuid():N}");
+            var path2 = Path.Combine(Path.GetTempPath(), $"provider2-{Guid.NewGuid():N}");
 
             provider1.SetStorageDirectory(path1);
             provider2.SetStorageDirectory(path2);
