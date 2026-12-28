@@ -63,6 +63,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\NetSparkle\NetSparkle.csproj" />
+    <ProjectReference Include="..\NetSparkle.Tests.Common\NetSparkle.Tests.Common.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Update="appcast_with_beta_items.xml">

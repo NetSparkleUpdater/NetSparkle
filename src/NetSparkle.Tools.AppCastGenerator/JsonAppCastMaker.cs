@@ -1,19 +1,15 @@
+using Microsoft.Extensions.Logging;
 using NetSparkleUpdater.AppCastHandlers;
-using NetSparkleUpdater.Enums;
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.IO;
 using System.Linq;
-
-using Console = Colorful.Console;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace NetSparkleUpdater.AppCastGenerator
 {
     public class JsonAppCastMaker : AppCastMaker
     {
-        public JsonAppCastMaker(SignatureManager signatureManager, Options options) : base(signatureManager, options)
+        public JsonAppCastMaker(ILogger<JsonAppCastMaker> logger, SignatureManager signatureManager, Options options) : base(logger, signatureManager, options)
         {
             HumanReadableOutput = options.HumanReadableOutput;
         }
@@ -31,62 +27,87 @@ namespace NetSparkleUpdater.AppCastGenerator
         }
 
         /// <inheritdoc/>
-        public override (List<AppCastItem>, string?) GetItemsAndProductNameFromExistingAppCast(Stream stream, bool overwriteOldItemsInAppcast)
+        public override (List<AppCastItem> Items, string? ProductName) GetItemsAndProductNameFromExistingAppCast(Stream stream, bool overwriteOldItemsInAppcast)
         {
-            Console.WriteLine("Parsing existing app cast...");
+            if (_logger.IsEnabled(LogLevel.Information))
+            {
+                _logger.LogInformation("Parsing existing app cast");
+            }
+
             var items = new List<AppCastItem>();
             string? productName = null;
+
             try
             {
-                var logger = NullLogger.Instance;
-                var generator = new JsonAppCastGenerator(logger);
+                var generator = new JsonAppCastGenerator(_logger);
                 var appCast = generator.DeserializeAppCastWithoutSorting(stream);
-                Console.WriteLine("Deserializing app cast from JSON file...{0} = title", appCast.Title);
+
+                if (_logger.IsEnabled(LogLevel.Information))
+                {
+                    _logger.LogInformation("Deserializing app cast from JSON file...{Title} = title", appCast.Title);
+                }
+
                 productName = appCast.Title;
 
                 foreach (var currentItem in appCast.Items)
                 {
-                    Console.WriteLine("Found an item in the app cast: version {0} (short version = {1}; title = {3}) -- os = {2}",
-                        currentItem.Version, currentItem.ShortVersion, currentItem.OperatingSystem, currentItem.Title);
+                    if (_logger.IsEnabled(LogLevel.Information))
+                    {
+                        _logger.LogInformation("Found an item in the app cast: version {Version} (short version = {ShortVersion}; title = {Title}) -- os = {OperatingSystem}",
+                            currentItem.Version, currentItem.ShortVersion, currentItem.OperatingSystem, currentItem.Title);
+                    }
+
                     var itemFound = items.Where(x => x.Version != null && x.Version == currentItem.Version?.Trim() && x.OperatingSystem == currentItem.OperatingSystem?.Trim()).FirstOrDefault();
+
                     if (itemFound == null)
                     {
                         items.Add(currentItem);
                     }
                     else
                     {
-                        Console.WriteLine($"Duplicate item with version {currentItem.Version} found in app cast. This is likely an invalid state" +
-                            $" and you should fix your app cast so that it does not have duplicate items.", Color.Yellow);
+                        _logger.LogWarning("Duplicate item with version {Version} found in app cast. This is likely an invalid state" +
+                            " and you should fix your app cast so that it does not have duplicate items.", currentItem.Version);
+
                         if (overwriteOldItemsInAppcast)
                         {
                             items.Remove(itemFound); // remove old item.
                             items.Add(currentItem);
-                            Console.WriteLine("Overwriting old item (title: {0}, version: {1}) with newly found one with title {2} and version {3}...", itemFound.Title, itemFound.Version, currentItem.Title, currentItem.Version, Color.Yellow);
+
+                            if (_logger.IsEnabled(LogLevel.Information))
+                            {
+                                _logger.LogInformation("Overwriting old item (title: {FoundTitle}, version: {FoundVersion}) with newly found one with title {CurrentTitle} and version {CurrentVersion}...", itemFound.Title, itemFound.Version, currentItem.Title, currentItem.Version);
+                            }
                         }
                     }
                 }
             }
             catch (Exception e)
             {
-                Console.WriteLine($"Error reading previous app cast: {e.Message}. Not using it for any items...", Color.Red);
-                return (new List<AppCastItem>(), null);
+                _logger.LogError(e, "Error reading previous app cast. Not using it for any items...");
+
+                return ([], null);
             }
+
             items.Sort((a, b) =>
             {
                 if (a.Version == null && b.Version == null)
                 {
                     return 0;
                 }
+
                 if (a.Version != null && b.Version == null)
                 {
                     return -1;
                 }
+
                 if (a.Version == null && b.Version != null)
                 {
                     return 1;
                 }
+
                 return b.Version?.CompareTo(a.Version) ?? 0;
             });
+
             return (items, productName);
         }
 

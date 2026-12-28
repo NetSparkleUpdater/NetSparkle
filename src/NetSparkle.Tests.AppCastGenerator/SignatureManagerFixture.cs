@@ -1,6 +1,7 @@
-﻿using System;
-using System.IO;
+﻿using Microsoft.Extensions.Logging.Testing;
 using NetSparkleUpdater.AppCastGenerator;
+using System;
+using System.IO;
 
 namespace NetSparkle.Tests.AppCastGenerator
 {
@@ -8,10 +9,16 @@ namespace NetSparkle.Tests.AppCastGenerator
     {
         public const string CollectionName = "signature-manager";
 
-        private SignatureManager _manager;
+        private readonly string _temporaryDirectory;
+        private readonly FakeLogger<SignatureManager> _logger;
+        private readonly SignatureManager _manager;
 
         public SignatureManagerFixture()
         {
+            _temporaryDirectory = Path.Combine(Path.GetTempPath(), $"netsparkle-tests-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(_temporaryDirectory);
+            _logger = new FakeLogger<SignatureManager>();
+
             _manager = CreateSignatureManager("netsparkle-tests");
         }
 
@@ -23,9 +30,9 @@ namespace NetSparkle.Tests.AppCastGenerator
                 new ValueKeysProvider(),
                 new FileKeysProvider()
             ]);
-            var signatureManager = new SignatureManager(keysProvider);
+            var signatureManager = new SignatureManager(keysProvider, _logger);
             var fileKeysProvider = signatureManager.KeysProvider.GetRequiredProvider<FileKeysProvider>();
-            fileKeysProvider.SetStorageDirectory(Path.Combine(Path.GetTempPath(), temp_directory_name));
+            fileKeysProvider.SetStorageDirectory(Path.Combine(_temporaryDirectory, temp_directory_name));
             signatureManager.Generate(true);
             return signatureManager;
         }
@@ -39,10 +46,7 @@ namespace NetSparkle.Tests.AppCastGenerator
         {
             var fileKeysProvider = manager.KeysProvider.GetRequiredProvider<FileKeysProvider>();
             var storageDir = fileKeysProvider.GetStorageDirectory();
-            // the testing storage dir should never equal the default one,
-            // but because I am paranoid, we will do the check. We never want
-            // to erase someone's keys!
-            if (Directory.Exists(storageDir) && storageDir != FileKeysProvider.GetDefaultStorageDirectory())
+            if (Directory.Exists(storageDir) && storageDir.StartsWith(_temporaryDirectory, StringComparison.Ordinal))
             {
                 Directory.Delete(storageDir, true);
             }
@@ -56,9 +60,9 @@ namespace NetSparkle.Tests.AppCastGenerator
 
         protected virtual void Dispose(bool disposing)
         {
-            if (disposing)
+            if (disposing && Directory.Exists(_temporaryDirectory))
             {
-                CleanupSignatureManager(_manager);
+                Directory.Delete(_temporaryDirectory, true);
             }
         }
     }

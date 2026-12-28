@@ -1,12 +1,11 @@
-﻿using System;
+﻿using Microsoft.Extensions.Logging;
+using NetSparkleUpdater.AppCastHandlers;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
-using NetSparkleUpdater.AppCastHandlers;
-using Console = Colorful.Console;
 
 namespace NetSparkleUpdater.AppCastGenerator
 {
@@ -14,11 +13,13 @@ namespace NetSparkleUpdater.AppCastGenerator
     {
         private static readonly string[] _operatingSystems = ["windows", "mac", "linux"];
 
-        private SignatureManager _signatureManager;
+        protected readonly ILogger _logger;
+        private readonly SignatureManager _signatureManager;
         protected Options _opts;
 
-        public AppCastMaker(SignatureManager signatureManager, Options options)
+        public AppCastMaker(ILogger logger, SignatureManager signatureManager, Options options)
         {
+            _logger = logger;
             _signatureManager = signatureManager;
             _opts = options;
         }
@@ -53,7 +54,7 @@ namespace NetSparkleUpdater.AppCastGenerator
         /// overwrite the already found item with the newly found one</param>
         /// <returns>Tuple of items and the product name (product name can be null if file does not exist or file 
         /// does not contain a product name)</returns>
-        public abstract (List<AppCastItem>, string?) GetItemsAndProductNameFromExistingAppCast(Stream stream, bool overwriteOldItemsInAppcast);
+        public abstract (List<AppCastItem> Items, string? ProductName) GetItemsAndProductNameFromExistingAppCast(Stream stream, bool overwriteOldItemsInAppcast);
 
         // Function to check if a segment is a valid version
         private static bool ContainsValidVersionInfo(string segment)
@@ -83,7 +84,7 @@ namespace NetSparkleUpdater.AppCastGenerator
                 var match = Regex.Match(input, @"(?<![+-])[a-zA-Z]+(?=\d)");
                 if (match.Success)
                 {
-                    return input.Substring(0, match.Index);
+                    return input[..match.Index];
                 }
                 return input;
             }
@@ -92,7 +93,7 @@ namespace NetSparkleUpdater.AppCastGenerator
                 var match = Regex.Match(input, @"[a-zA-Z]");
                 if (match.Success)
                 {
-                    return input.Substring(0, match.Index);
+                    return input[..match.Index];
                 }
                 return input;
             }
@@ -107,7 +108,7 @@ namespace NetSparkleUpdater.AppCastGenerator
             var match = Regex.Match(input, @"(?<![a-zA-Z+-])[a-zA-Z]+(?=\d)");
             if (match.Success)
             {
-                return input.Substring(match.Index + match.Length);
+                return input[(match.Index + match.Length)..];
             }
             return input;
         }
@@ -142,7 +143,7 @@ namespace NetSparkleUpdater.AppCastGenerator
                         var match = Regex.Matches(segment, @"[^+-]*[a-zA-Z][+-]?");
                         if (match.Count > 0)
                         {
-                            segment = segment.Substring(match.Last().Index + match.Last().Length);
+                            segment = segment[(match.Last().Index + match.Last().Length)..];
                             lastVersionToCheck = true;
                         }
                     }
@@ -221,7 +222,7 @@ namespace NetSparkleUpdater.AppCastGenerator
             }
 
             // Handle a sampling of complex extensions and remove them if they exist
-            List<string> extensionPatterns = [@"\.tar\.gz$", @"\.tar$", @"\.gz$", @"\.zip$", @"\.txt$", 
+            List<string> extensionPatterns = [@"\.tar\.gz$", @"\.tar$", @"\.gz$", @"\.zip$", @"\.txt$",
             @"\.exe$", @"\.bin$", @"\.msi$", @"\.excel", @"\.mcdx", @"\.pdf", @"\.dll", @"\.ted", @"\.dmg"];
             // handle user-defined extensions
             if (extensions != null)
@@ -282,26 +283,26 @@ namespace NetSparkleUpdater.AppCastGenerator
             }
             return null;
         }
-
+        
         public static string? GetVersionFromAssembly(string fullFileNameWithPath)
         {
             return FileVersionInfo.GetVersionInfo(fullFileNameWithPath).ProductVersion?.Trim();
         }
 
-        public IEnumerable<string> GetExtensionsFromString(string extensions)
+        public static IEnumerable<string> GetExtensionsFromString(string extensions)
         {
             return extensions.Split(",").ToList()
                 .Where(x => !string.IsNullOrWhiteSpace(x))
                 .Distinct();
         }
 
-        public IEnumerable<string> GetSearchExtensionsFromString(string extensions)
+        public static IEnumerable<string> GetSearchExtensionsFromString(string extensions)
         {
             return GetExtensionsFromString(extensions)
                 .Select(extension => $"*.{extension.Trim()}");
         }
 
-        public IEnumerable<string> FindBinaries(string binaryDirectory, IEnumerable<string> extensionsStringForSearch, bool searchSubdirectories)
+        public static IEnumerable<string> FindBinaries(string binaryDirectory, IEnumerable<string> extensionsStringForSearch, bool searchSubdirectories)
         {
             if (binaryDirectory == ".")
             {
@@ -311,24 +312,24 @@ namespace NetSparkleUpdater.AppCastGenerator
             return extensionsStringForSearch.SelectMany(search => Directory.GetFiles(binaryDirectory, search, searchOption));
         }
 
-        public static string? GetVersionForBinary(FileInfo binaryFileInfo, bool useFileNameForVersion, string binaryDirectory, IEnumerable<string>? extensions = null)
+        public string? GetVersionForBinary(FileInfo binaryFileInfo, bool useFileNameForVersion, string binaryDirectory, IEnumerable<string>? extensions = null)
         {
             if (binaryDirectory == ".")
             {
                 binaryDirectory = Environment.CurrentDirectory;
             }
-            string? productVersion = useFileNameForVersion 
-                ? GetVersionFromName(binaryFileInfo.FullName, Path.GetFullPath(binaryDirectory), extensions) 
+            string? productVersion = useFileNameForVersion
+                ? GetVersionFromName(binaryFileInfo.FullName, Path.GetFullPath(binaryDirectory), extensions)
                 : GetVersionFromAssembly(binaryFileInfo.FullName);
             if (productVersion == null)
             {
                 if (useFileNameForVersion)
                 {
-                    Console.WriteLine($"Unable to determine version of binary {binaryFileInfo.Name}; please make sure you have at least Major.Minor as a version number and not just one single digit", Color.Red);
+                    _logger.LogError("Unable to determine version of binary {FilePath}; please make sure you have at least Major.Minor as a version number and not just one single digit", binaryFileInfo.Name);
                 }
                 else
                 {
-                    Console.WriteLine($"Unable to determine version of binary {binaryFileInfo.Name}; try --file-extract-version parameter to determine version from file name", Color.Red);
+                    _logger.LogError("Unable to determine version of binary {FilePath}; try --file-extract-version parameter to determine version from file name", binaryFileInfo.Name);
                 }
             }
             return productVersion;
@@ -337,28 +338,32 @@ namespace NetSparkleUpdater.AppCastGenerator
         public AppCastItem CreateAppCastItemFromFile(FileInfo binaryFileInfo, string? productName, SemVerLike productVersion, bool useChangelogs, string? changelogFileNamePrefix, string? channel)
         {
             var fullProductVersionString = productVersion.ToString();
-            var itemTitle = string.IsNullOrWhiteSpace(productName) 
+            var itemTitle = string.IsNullOrWhiteSpace(productName)
                 ? fullProductVersionString
                 : productName + " " + fullProductVersionString;
 
             var urlEncodedFileName = Uri.EscapeDataString(binaryFileInfo.Name);
             var urlToUse = !string.IsNullOrWhiteSpace(_opts.BaseUrl)
-                ? (_opts.BaseUrl.EndsWith("/") ? _opts.BaseUrl : _opts.BaseUrl + "/")
+                ? (_opts.BaseUrl.EndsWith('/') ? _opts.BaseUrl : _opts.BaseUrl + "/")
                 : string.Empty;
+
             if (_opts.PrefixVersion)
             {
                 urlToUse += $"{fullProductVersionString}/";
             }
-            if (urlEncodedFileName.StartsWith("/") && urlEncodedFileName.Length > 1)
+
+            if (urlEncodedFileName.StartsWith('/') && urlEncodedFileName.Length > 1)
             {
-                urlEncodedFileName = urlEncodedFileName.Substring(1);
+                urlEncodedFileName = urlEncodedFileName[1..];
             }
+
             var remoteUpdateFile = $"{urlToUse}{urlEncodedFileName}";
 
             // changelog stuff
             var hasChangelogForFile = false;
             var changelogPath = ".";
             var changelogFileName = string.Empty;
+
             if (_opts.ChangeLogPath != null && !string.IsNullOrWhiteSpace(_opts.ChangeLogPath))
             {
                 changelogFileName = fullProductVersionString + ".md";
@@ -388,18 +393,23 @@ namespace NetSparkleUpdater.AppCastGenerator
                     }
                 }
             }
+
             var changelogSignature = string.Empty;
 
             if (hasChangelogForFile)
             {
-                Console.WriteLine($"Change log for version {productVersion} was successfully found: {changelogPath}", Color.LightBlue);
+                if (_logger.IsEnabled(LogLevel.Information))
+                {
+                    _logger.LogInformation("Change log for version {ProductVersion} was successfully found: {ChangelogFilePath}", productVersion, changelogPath);
+                }
+
                 using var changelogStream = File.OpenRead(changelogPath);
                 changelogSignature = _signatureManager.GetSignatureForFile(changelogStream);
                 changelogFileName = Path.GetFileName(changelogPath); // use whatever filename was found
             }
             if (useChangelogs && !hasChangelogForFile)
             {
-                Console.WriteLine($"Unable to find change log for {productVersion}. The app cast will still be generated, but without a change log for this version.", Color.Yellow);
+                _logger.LogWarning("Unable to find change log for {ProductVersion}. The app cast will still be generated, but without a change log for this version.", productVersion);
             }
 
             using var fileStream = File.OpenRead(binaryFileInfo.FullName);
@@ -449,7 +459,7 @@ namespace NetSparkleUpdater.AppCastGenerator
             {
                 desiredOutputDirectory = sourceBinaryDirectory;
             }
-            return Path.Combine(desiredOutputDirectory, 
+            return Path.Combine(desiredOutputDirectory,
                 appCastFileName.Trim().Trim('.') + "." + GetAppCastExtension());
         }
 
@@ -458,18 +468,21 @@ namespace NetSparkleUpdater.AppCastGenerator
         /// </summary>
         /// <param name="sourceBinaryDirectory"></param>
         /// <returns>items, product name</returns>
-        public (List<AppCastItem>? Items, string? ProductName) LoadAppCastItemsAndProductName(string sourceBinaryDirectory, bool useExistingAppCastItems, Stream stream, string? singleFileToAddToAppCast = null)
+        public (List<AppCastItem>? Items, string? ProductName) LoadAppCastItemsAndProductName(string sourceBinaryDirectory, bool useExistingAppCastItems, Func<Stream> streamProvider, string? singleFileToAddToAppCast = null)
         {
             var items = new List<AppCastItem>();
             var dirFileSearches = GetSearchExtensionsFromString(_opts.Extensions ?? string.Empty);
-            
+
             var binaries = new List<string>();
+
             if (string.IsNullOrWhiteSpace(singleFileToAddToAppCast))
             {
-                binaries = FindBinaries(sourceBinaryDirectory, dirFileSearches, _opts.SearchBinarySubDirectories).ToList();
-                if (!binaries.Any())
+                binaries = [.. FindBinaries(sourceBinaryDirectory, dirFileSearches, _opts.SearchBinarySubDirectories)];
+
+                if (binaries.Count == 0)
                 {
-                    Console.WriteLine($"No files founds matching extensions -- {string.Join(",", dirFileSearches)} -- in {sourceBinaryDirectory}", Color.Yellow);
+                    _logger.LogWarning("No files found matching extensions -- {Extensions} -- in {SourceBinaryDirectory}", string.Join(",", dirFileSearches), sourceBinaryDirectory);
+
                     return (null, null);
                 }
             }
@@ -477,54 +490,90 @@ namespace NetSparkleUpdater.AppCastGenerator
             {
                 if (File.Exists(singleFileToAddToAppCast))
                 {
-                    Console.WriteLine($"Using single file at path {singleFileToAddToAppCast}");
+                    if (_logger.IsEnabled(LogLevel.Information))
+                    {
+                        _logger.LogInformation("Using single file at path {FilePath}", singleFileToAddToAppCast);
+                    }
+
                     binaries.Add(singleFileToAddToAppCast);
                 }
                 else
                 {
-                    Console.WriteLine($"No file found at path {singleFileToAddToAppCast}", Color.Yellow);
+                    _logger.LogWarning("No file found at path {FilePath}", singleFileToAddToAppCast);
+
                     return (null, null);
                 }
             }
 
-            if (_opts.OperatingSystem != null && !string.IsNullOrWhiteSpace(_opts.OperatingSystem) && 
+            if (_opts.OperatingSystem != null && !string.IsNullOrWhiteSpace(_opts.OperatingSystem) &&
                 !_operatingSystems.Any(_opts.OperatingSystem.Contains))
             {
-                Console.WriteLine($"Invalid operating system: {_opts.OperatingSystem}", Color.Red);
-                Console.WriteLine($"Valid options must contain one of the following strings: {0}", string.Join(", ", _operatingSystems));
+                _logger.LogError("Invalid operating system: {OperatingSystem}", _opts.OperatingSystem);
+
+                if (_logger.IsEnabled(LogLevel.Information))
+                {
+                    _logger.LogInformation("Valid options must contain one of the following strings: {OperatingSystems}", string.Join(", ", _operatingSystems));
+                }
+
                 return (null, null);
             }
 
-            Console.WriteLine();
-            Console.WriteLine($"Operating System: {_opts.OperatingSystem}", Color.LightBlue);
+            if (_logger.IsEnabled(LogLevel.Information))
+            {
+                _logger.LogInformation("Operating System: {OperatingSystem}", _opts.OperatingSystem);
+            }
+
             if (string.IsNullOrWhiteSpace(singleFileToAddToAppCast))
             {
-                Console.WriteLine($"Searching: {sourceBinaryDirectory}", Color.LightBlue);
-                Console.WriteLine($"Found {binaries.Count()} {string.Join(",", dirFileSearches)} file(s)", Color.LightBlue);
+                if (_logger.IsEnabled(LogLevel.Information))
+                {
+                    _logger.LogInformation("Searching: {SourceBinaryDirectory}", sourceBinaryDirectory);
+                    _logger.LogInformation("Found {FileCount} {FileExtensions} file(s)", binaries.Count, string.Join(",", dirFileSearches));
+                }
             }
             else
             {
-                Console.WriteLine($"Found {binaries.Count()} file at {singleFileToAddToAppCast}", Color.LightBlue);
+                if (_logger.IsEnabled(LogLevel.Information))
+                {
+                    _logger.LogInformation("Found {FileCount} file at {FilePath}", binaries.Count, singleFileToAddToAppCast);
+                }
             }
-            Console.WriteLine();
 
             try
             {
                 var productName = _opts.ProductName;
+
                 if (useExistingAppCastItems)
                 {
-                    Console.WriteLine("Grabbing items from existing app cast...", Color.LightBlue);
-                    var (existingItems, existingProductName) = GetItemsAndProductNameFromExistingAppCast(stream, _opts.OverwriteOldItemsInAppcast);
-                    Console.WriteLine("{0} pre-existing item(s) found in a previously created app cast and are being added to the output", existingItems.Count, Color.LightBlue);
-                    items.AddRange(existingItems);
-                    if (!string.IsNullOrWhiteSpace(existingProductName))
+                    _logger.LogInformation("Grabbing items from existing app cast...");
+
+                    try
                     {
-                        productName = existingProductName;
+                        using Stream stream = streamProvider();
+
+                        (List<AppCastItem> Items, string? ProductName) = GetItemsAndProductNameFromExistingAppCast(stream, _opts.OverwriteOldItemsInAppcast);
+
+                        if (_logger.IsEnabled(LogLevel.Information))
+                        {
+                            _logger.LogInformation("Found {ExistingItemCount} pre-existing item(s) in a previously created app cast and are being added to the output", Items.Count);
+                        }
+
+                        items.AddRange(Items);
+
+                        if (!string.IsNullOrWhiteSpace(ProductName))
+                        {
+                            productName = ProductName;
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        _logger.LogError(e, "Error reading previous app cast. Not using it for any items...");
                     }
                 }
 
                 var usesChangelogs = !string.IsNullOrWhiteSpace(_opts.ChangeLogPath) && Directory.Exists(_opts.ChangeLogPath);
                 var hasUsedOverrideVersion = false;
+
                 foreach (var binary in binaries)
                 {
                     var fileInfo = new FileInfo(binary);
@@ -532,44 +581,72 @@ namespace NetSparkleUpdater.AppCastGenerator
 
                     if (!string.IsNullOrWhiteSpace(productVersion))
                     {
-                        Console.WriteLine($"Found a binary with version {productVersion}");
+                        if (_logger.IsEnabled(LogLevel.Information))
+                        {
+                            _logger.LogInformation("Found a binary with version {ProductVersion}", productVersion);
+                        }
                     }
+
                     if (productVersion == null && !string.IsNullOrWhiteSpace(_opts.FileVersion))
                     {
                         if (hasUsedOverrideVersion)
                         {
                             throw new NetSparkleException("More than 1 binary found that did not have a file version, and the file version parameter was set. This is not an allowed configuration since the app cast generator does not know which binary to apply the version to.");
                         }
+
                         productVersion = _opts.FileVersion;
                         hasUsedOverrideVersion = true;
-                        Console.WriteLine($"Using product version from command line of {productVersion}");
+
+                        if (_logger.IsEnabled(LogLevel.Information))
+                        {
+                            _logger.LogInformation("Using product version from command line of {ProductVersion}", productVersion);
+                        }
                     }
                     if (productVersion == null)
                     {
-                        Console.WriteLine($"Skipping {binary} because it has no product version...");
+                        if (_logger.IsEnabled(LogLevel.Information))
+                        {
+                            _logger.LogInformation("Skipping {Binary} because it has no product version...", binary);
+                        }
+
                         continue;
                     }
+
                     var semVerLikeVersion = SemVerLike.Parse(productVersion);
 
                     var itemFoundInAppcast = items.Where(x => x.SemVerLikeVersion != null && x.SemVerLikeVersion.Equals(semVerLikeVersion) && x.OperatingSystem == _opts.OperatingSystem?.Trim()).FirstOrDefault();
+
                     if (itemFoundInAppcast != null && _opts.OverwriteOldItemsInAppcast)
                     {
-                        Console.WriteLine($"Removing existing app cast item with version {semVerLikeVersion} so we can add the version on disk to the app cast...");
+                        if (_logger.IsEnabled(LogLevel.Information))
+                        {
+                            _logger.LogInformation("Removing existing app cast item with version {SemVerLikeVersion} so we can add the version on disk to the app cast...", semVerLikeVersion);
+                        }
+
                         items.Remove(itemFoundInAppcast); // remove old item.
                         itemFoundInAppcast = null;
                     }
+
                     if (itemFoundInAppcast == null)
                     {
                         var item = CreateAppCastItemFromFile(fileInfo, productName ?? string.Empty, semVerLikeVersion, usesChangelogs, _opts.ChangeLogFileNamePrefix, _opts.Channel);
+
                         if (item != null)
                         {
-                            Console.WriteLine("Adding item to app cast with title: {0}, version: {1}, operating system: {2}", item.Title, item.Version, item.OperatingSystem);
+                            if (_logger.IsEnabled(LogLevel.Information))
+                            {
+                                _logger.LogInformation("Adding item to app cast with title: {Title}, version: {Version}, operating system: {OperatingSystem}", item.Title, item.Version, item.OperatingSystem);
+                            }
+
                             items.Add(item);
                         }
                     }
                     else
                     {
-                        Console.WriteLine($"An app cast item with version {semVerLikeVersion} is already in the file, not adding it again...");
+                        if (_logger.IsEnabled(LogLevel.Information))
+                        {
+                            _logger.LogInformation("An app cast item with version {SemVerLikeVersion} is already in the file, not adding it again...", semVerLikeVersion);
+                        }
                     }
                 }
 
@@ -580,6 +657,7 @@ namespace NetSparkleUpdater.AppCastGenerator
                 var criticalVersions = _opts.CriticalVersions?.Split(",").ToList()
                     .Where(x => !string.IsNullOrWhiteSpace(x))
                     .Distinct();
+
                 if (criticalVersions != null)
                 {
                     foreach (var item in items)
@@ -595,10 +673,9 @@ namespace NetSparkleUpdater.AppCastGenerator
             }
             catch (Exception e)
             {
-                Console.WriteLine("Error generating app cast file", Color.Red);
-                Console.WriteLine(e.Message, Color.Red);
-                Console.WriteLine();
+                _logger.LogError(e, "Error generating app cast file");
             }
+
             return (null, null);
         }
 
@@ -612,11 +689,11 @@ namespace NetSparkleUpdater.AppCastGenerator
         {
             if (_signatureManager.KeysProvider.KeysExist())
             {
-                var appcastFile = new FileInfo(appCastFileName);
+                var appCastFileInfo = new FileInfo(appCastFileName);
                 var extension = signatureFileExtension?.TrimStart('.') ?? "signature";
-                var signatureFileName = appCastFileName + "." + extension;
+                var signatureFileName = $"{appCastFileName}.{extension}";
 
-                using var stream = File.OpenRead(appCastFileName);
+                using var stream = appCastFileInfo.OpenRead();
 
                 var signature = _signatureManager.GetSignatureForFile(stream);
 
@@ -627,18 +704,24 @@ namespace NetSparkleUpdater.AppCastGenerator
                 if (result)
                 {
                     File.WriteAllText(signatureFileName, signature);
-                    Console.WriteLine($"Wrote {signatureFileName}", Color.Green);
+
+                    if (_logger.IsEnabled(LogLevel.Information))
+                    {
+                        _logger.LogInformation("Wrote {SignatureFileName}", signatureFileName);
+                    }
+
                     return true;
                 }
                 else
                 {
-                    Console.WriteLine($"Failed to verify {signatureFileName}", Color.Red);
+                    _logger.LogError("Failed to verify {SignatureFileName}", signatureFileName);
                 }
             }
             else
             {
-                Console.WriteLine("Skipped generating signature. Generate keys with --generate-keys", Color.Red);
+                _logger.LogWarning("Skipped generating signature. Generate keys with --generate-keys");
             }
+
             return false;
         }
     }

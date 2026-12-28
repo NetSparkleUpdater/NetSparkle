@@ -54,6 +54,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "NetSparkle.Tests.Trimming",
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NetSparkle.Samples.Forms.Multithread", "src\NetSparkle.Samples.Forms.Multithread\NetSparkle.Samples.Forms.Multithread.csproj", "{7952F006-5B13-45CF-93A8-46A0A470575F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NetSparkle.Tests.Common", "src\NetSparkle.Tests.Common\NetSparkle.Tests.Common.csproj", "{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -460,6 +462,26 @@ Global
 		{7952F006-5B13-45CF-93A8-46A0A470575F}.Release|x64.Build.0 = Release|Any CPU
 		{7952F006-5B13-45CF-93A8-46A0A470575F}.Release|x86.ActiveCfg = Release|Any CPU
 		{7952F006-5B13-45CF-93A8-46A0A470575F}.Release|x86.Build.0 = Release|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Debug|ARM.ActiveCfg = Debug|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Debug|ARM.Build.0 = Debug|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Debug|Mixed Platforms.ActiveCfg = Debug|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Debug|Mixed Platforms.Build.0 = Debug|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Debug|x64.Build.0 = Debug|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Debug|x86.Build.0 = Debug|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Release|Any CPU.Build.0 = Release|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Release|ARM.ActiveCfg = Release|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Release|ARM.Build.0 = Release|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Release|Mixed Platforms.ActiveCfg = Release|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Release|Mixed Platforms.Build.0 = Release|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Release|x64.ActiveCfg = Release|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Release|x64.Build.0 = Release|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Release|x86.ActiveCfg = Release|Any CPU
+		{FA9B3DD8-DE4D-AC13-6CE0-492F1AC06270}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

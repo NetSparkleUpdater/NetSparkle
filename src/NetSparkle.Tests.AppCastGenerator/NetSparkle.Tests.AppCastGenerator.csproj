@@ -12,6 +12,7 @@
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" />
     <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Moq" />
     <PackageReference Include="xunit.v3" />
@@ -20,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\NetSparkle.Tools.AppCastGenerator\NetSparkle.Tools.AppCastGenerator.csproj" />
+    <ProjectReference Include="..\NetSparkle.Tests.Common\NetSparkle.Tests.Common.csproj" />
   </ItemGroup>
 
 </Project>
