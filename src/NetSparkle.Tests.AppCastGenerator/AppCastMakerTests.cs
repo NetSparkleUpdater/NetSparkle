@@ -967,7 +967,7 @@ namespace NetSparkle.Tests.AppCastGenerator
                             NetSparkleUpdater.Enums.SecurityMode.Strict,
                             publicKeyString),
                         logger);
-                var appCast = await appCastHelper.DownloadAppCast();
+                var appCast = await appCastHelper.DownloadAppCast(TestContext.Current.CancellationToken);
                 Assert.False(string.IsNullOrWhiteSpace(appCast));
                 var appCastObj = appCastGenerator.DeserializeAppCast(appCast);
                 Assert.NotNull(appCastObj);
@@ -1178,7 +1178,7 @@ namespace NetSparkle.Tests.AppCastGenerator
                             NetSparkleUpdater.Enums.SecurityMode.Strict,
                             publicKeyString),
                         logger);
-                var appCast = await appCastHelper.DownloadAppCast();
+                var appCast = await appCastHelper.DownloadAppCast(TestContext.Current.CancellationToken);
                 Assert.False(string.IsNullOrWhiteSpace(appCast));
                 var appCastObj = appCastGenerator.DeserializeAppCast(appCast);
                 Assert.NotNull(appCastObj);
@@ -1304,7 +1304,7 @@ namespace NetSparkle.Tests.AppCastGenerator
                             NetSparkleUpdater.Enums.SecurityMode.Strict,
                             publicKeyString),
                         logger);
-                var appCast = await appCastHelper.DownloadAppCast();
+                var appCast = await appCastHelper.DownloadAppCast(TestContext.Current.CancellationToken);
                 Assert.False(string.IsNullOrWhiteSpace(appCast));
                 var appCastObj = appCastGenerator.DeserializeAppCast(appCast);
                 Assert.NotNull(appCastObj);
@@ -1409,7 +1409,7 @@ namespace NetSparkle.Tests.AppCastGenerator
                             SecurityMode.Strict,
                             publicKeyString),
                         logger);
-                var appCast = await appCastHelper.DownloadAppCast();
+                var appCast = await appCastHelper.DownloadAppCast(TestContext.Current.CancellationToken);
                 Assert.False(string.IsNullOrWhiteSpace(appCast));
                 var appCastObj = appCastGenerator.DeserializeAppCast(appCast);
                 Assert.NotNull(appCastObj);

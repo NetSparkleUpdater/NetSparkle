@@ -133,7 +133,7 @@ namespace NetSparkleUnitTests
                         }
                     };
 
-                    await downloader.DownloadFile(url, path);
+                    await downloader.DownloadFile(url, path, TestContext.Current.CancellationToken);
 
                     Assert.True(cancelRequested);
                     var completed = Assert.Single(completedEvents);
@@ -172,7 +172,7 @@ namespace NetSparkleUnitTests
                     var completedEvents = new List<AsyncCompletedEventArgs>();
                     downloader.DownloadFileCompleted += (sender, e) => completedEvents.Add(e);
 
-                    await downloader.DownloadFile(url, path);
+                    await downloader.DownloadFile(url, path, TestContext.Current.CancellationToken);
 
                     var completed = Assert.Single(completedEvents);
                     Assert.False(completed.Cancelled);
@@ -209,7 +209,7 @@ namespace NetSparkleUnitTests
                     var completedEvents = new List<AsyncCompletedEventArgs>();
                     downloader.DownloadFileCompleted += (sender, e) => completedEvents.Add(e);
 
-                    await downloader.DownloadFile(url, path);
+                    await downloader.DownloadFile(url, path, TestContext.Current.CancellationToken);
 
                     var completed = Assert.Single(completedEvents);
                     Assert.False(completed.Cancelled);
@@ -236,7 +236,10 @@ namespace NetSparkleUnitTests
             var tempFile = Path.GetTempFileName();
             try
             {
-                await downloader.DownloadFile(new Uri("https://example.com/app.zip"), tempFile);
+                await downloader.DownloadFile(
+                    new Uri("https://example.com/app.zip"),
+                    tempFile,
+                    TestContext.Current.CancellationToken);
 
                 var request = Assert.Single(downloader.Recorder.Requests);
                 Assert.True(request.Headers.TryGetValues("User-Agent", out var userAgent));
@@ -258,7 +261,10 @@ namespace NetSparkleUnitTests
             var tempFile = Path.GetTempFileName();
             try
             {
-                await downloader.DownloadFile(new Uri("https://example.com/app.zip"), tempFile);
+                await downloader.DownloadFile(
+                    new Uri("https://example.com/app.zip"),
+                    tempFile,
+                    TestContext.Current.CancellationToken);
 
                 var request = Assert.Single(downloader.Recorder.Requests);
                 Assert.False(request.Headers.TryGetValues("User-Agent", out _));
@@ -281,7 +287,10 @@ namespace NetSparkleUnitTests
             var tempFile = Path.GetTempFileName();
             try
             {
-                await downloader.DownloadFile(new Uri("https://example.com/app.zip"), tempFile);
+                await downloader.DownloadFile(
+                    new Uri("https://example.com/app.zip"),
+                    tempFile,
+                    TestContext.Current.CancellationToken);
 
                 var request = Assert.Single(downloader.Recorder.Requests);
                 Assert.True(request.Headers.TryGetValues("X-Valid", out _));
