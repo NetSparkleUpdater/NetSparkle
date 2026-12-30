@@ -156,7 +156,7 @@ IMPORTANT NOTE: In .NET 8+, a change was made in the core of .NET that causes yo
 * [NetSparkle.Samples.Avalonia.MacOSZip](https://github.com/NetSparkleUpdater/NetSparkle/tree/develop/src/NetSparkle.Samples.Avalonia.MacOSZip) - Avalonia sample for macOS that downloads and extracts a zip file update and then starts the app
 * [NetSparkle.Samples.Avalonia.Rollback](https://github.com/NetSparkleUpdater/NetSparkle/tree/develop/src/NetSparkle.Samples.Avalonia.Rollback) - Avalonia sample that demonstrates rollback capability, OS architecture filtering, and downloading available updates in the background for rolling back items yourself
 * [NetSparkle.Samples.DownloadedExe](https://github.com/NetSparkleUpdater/NetSparkle/tree/develop/src/NetSparkle.Samples.DownloadedExe) - Not really a sample. This is the small GUI downloaded by some of the other samples.
-* [NetSparkle.Samples.Forms.Multithread](https://github.com/NetSparkleUpdater/NetSparkle/tree/develop/src/NetSparkle.Samples.Multithread) - A sample for Windows WinForms that demonstrates how to run NetSparkle on your own threading model (in this case, one UI thread for every window)
+* [NetSparkle.Samples.Forms.Multithread](src/NetSparkle.Samples.Forms.Multithread) - A sample for Windows WinForms that demonstrates how to run NetSparkle on your own threading model (in this case, one UI thread for every window)
 * [NetSparkle.Samples.HandleEventsYourself](https://github.com/NetSparkleUpdater/NetSparkle/tree/develop/src/NetSparkle.Samples.HandleEventsYourself) - A sample that shows how to implement a UI yourself using just the core library and handling events yourself
 * [NetSparkle.Samples.NetCore.WinForms](https://github.com/NetSparkleUpdater/NetSparkle/tree/develop/src/NetSparkle.Samples.NetCore.WinForms) - A simple UI sample on .NET for WinForms
 * [NetSparkle.Samples.NetCore.WPF](https://github.com/NetSparkleUpdater/NetSparkle/tree/develop/src/NetSparkle.Samples.NetCore.WPF) - A simple UI sample on .NET for WPF
@@ -208,7 +208,7 @@ _sparkle.PreparingToExit += ((x, cancellable) =>
 
 Note that if you do _not_ use a `UIFactory`, you **must** use the `CloseApplication` or `CloseApplicationAsync` events to close your application; otherwise, your downloaded update file will never be executed/read! The only exception to this is if you want to handle all aspects of installing the update package yourself.
 
-The file that launches your downloaded update executable only waits for 90 seconds before giving up! Make sure that your software closes within 90 seconds of [CloseApplication](#closeapplication)/[CloseApplicationAsync](#closeapplicationasync) being called if you implement those events! If you need an event that can be canceled, such as when the user needs to be asked if it's OK to close (e.g. to save their work), use `PreparingForExit` or `PreparingToExitAsync`.
+The file that launches your downloaded update executable only waits for 90 seconds before giving up! Make sure that your software closes within 90 seconds of `CloseApplication`/`CloseApplicationAsync` being called if you implement those events! If you need an event that can be canceled, such as when the user needs to be asked if it's OK to close (e.g. to save their work), use `PreparingForExit` or `PreparingToExitAsync`.
 
 #### What interfaces and classes can I utilitize to configure functionality for my own software's needs?
 
@@ -694,7 +694,7 @@ Yes! Please help us make this library awesome!
 
 ## License
 
-NetSparkle is available under the [MIT License](LICENSE).
+NetSparkle is available under the [MIT License](LICENSE.md).
 
 ## Contributing
 
